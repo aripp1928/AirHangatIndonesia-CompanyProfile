@@ -55,6 +55,15 @@ npm run preview   # pratinjau hasil build
 npm run lint      # pemeriksaan kualitas kode
 ```
 
+## Deploy Gratis (GitHub Pages)
+
+Situs ini ter-deploy otomatis ke GitHub Pages melalui workflow `.github/workflows/deploy.yml` setiap kali branch `main` di-push.
+
+- **URL publik:** https://muhammadrobitzainulhaq.github.io/
+- **Repo:** https://github.com/muhammadrobitzainulhaq/muhammadrobitzainulhaq.github.io
+- **Build:** `npm ci` → `npm run build` → `node scripts/prepare-pages.mjs` (membuat `404.html`, `.nojekyll`, dan folder rute agar tautan dalam tetap HTTP 200) → deploy artefak `dist/`.
+- **Deploy manual:** push ke `main` atau jalankan workflow **Deploy ke GitHub Pages** dari tab Actions.
+
 ## Arsitektur
 
 Proyek mengikuti **clean architecture** dengan ketergantungan satu arah:
