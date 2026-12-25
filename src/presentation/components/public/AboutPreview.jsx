@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import Button from '../ui/Button.jsx';
 import SectionHeading from '../ui/SectionHeading.jsx';
 import { useContent } from '../../hooks/useContent.js';
@@ -13,10 +14,10 @@ export default function AboutPreview() {
         <div className="about-collage" data-reveal>
           <span className="about-collage__dots" aria-hidden="true" />
           <div className="about-collage__main">
-            <img src={about.imageMain} alt="Tim AHI memasang solar water heater" loading="lazy" />
+            <img src={assetUrl(about.imageMain)} alt="Tim AHI memasang solar water heater" loading="lazy" />
           </div>
           <div className="about-collage__secondary">
-            <img src={about.imageSecondary} alt="Instalasi water heater di atap rumah" loading="lazy" />
+            <img src={assetUrl(about.imageSecondary)} alt="Instalasi water heater di atap rumah" loading="lazy" />
           </div>
           <div className="about-collage__badge">
             <strong>12+</strong>

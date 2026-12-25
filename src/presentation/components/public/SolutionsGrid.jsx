@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
 import SectionHeading from '../ui/SectionHeading.jsx';
@@ -54,7 +55,7 @@ export default function SolutionsGrid() {
                     <ArrowUpRight size={17} />
                   </span>
                 </span>
-                <img src={category.image} alt="" loading="lazy" />
+                <img src={assetUrl(category.image)} alt="" loading="lazy" />
               </Link>
             );
           })}

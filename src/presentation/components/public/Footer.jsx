@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -204,7 +205,7 @@ export default function Footer() {
                 target="_blank"
                 rel="noreferrer noopener"
               >
-                <img src={marketplace.icon} alt="" width="22" height="22" loading="lazy" />
+                <img src={assetUrl(marketplace.icon)} alt="" width="22" height="22" loading="lazy" />
                 {marketplace.name}
                 <ArrowUpRight size={13} aria-hidden="true" />
               </a>

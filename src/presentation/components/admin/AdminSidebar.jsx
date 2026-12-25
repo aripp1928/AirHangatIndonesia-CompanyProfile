@@ -100,10 +100,15 @@ export default function AdminSidebar({ open, onClose }) {
     items: group.items.filter((item) => can(item.permission)),
   })).filter((group) => group.items.length > 0);
 
-  const handleLogout = () => {
-    authService.logout();
-    onClose?.();
-    navigate('/admin/login', { replace: true });
+  const handleLogout = async () => {
+    try {
+      await authService.logout();
+    } catch {
+      // Sesi lokal tetap dibersihkan oleh AuthService meski server tidak terjangkau.
+    } finally {
+      onClose?.();
+      navigate('/admin/login', { replace: true });
+    }
   };
 
   return (

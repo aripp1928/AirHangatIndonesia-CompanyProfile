@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Clock, Link2, MessageSquare, Send, Share2 } from 'lucide-react';
@@ -10,7 +11,7 @@ import WhatsAppIcon from '../../components/brand/WhatsAppIcon.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
 import { useContent } from '../../hooks/useContent.js';
 import { useAuth } from '../../hooks/useAuth.js';
-import { usePageTitle } from '../../hooks/usePageTitle.js';
+import { usePageSeo } from '../../hooks/usePageSeo.js';
 import { useToast } from '../../hooks/useToast.js';
 import { formatDate, formatRelative, paragraphs, waLink } from '../../utils/format.js';
 import { isContentVisible } from '../../../domain/content.js';
@@ -29,7 +30,40 @@ export default function ArticlePage() {
   const article = state.articles.find(
     (item) => item.slug === slug && isContentVisible(item),
   );
-  usePageTitle(article ? article.title : 'Artikel tidak ditemukan');
+  usePageSeo({
+    title: article ? article.title : 'Artikel tidak ditemukan',
+    description: article?.excerpt ?? '',
+    image: article?.image ?? '',
+    type: article ? 'article' : 'website',
+    path: article ? `/jurnal/${article.slug}` : undefined,
+    noindex: !article,
+    jsonLd: article
+      ? [
+          {
+            '@type': 'BlogPosting',
+            headline: article.title,
+            description: article.excerpt || undefined,
+            image: article.image || undefined,
+            datePublished: article.date || undefined,
+            dateModified: article.updatedAt || article.date || undefined,
+            author: { '@type': 'Person', name: article.author || 'Tim AHI' },
+            publisher: { '@id': `${state.settings?.seo?.siteUrl || ''}/#organization` },
+            mainEntityOfPage: `${state.settings?.seo?.siteUrl || ''}/jurnal/${article.slug}`,
+            articleSection: article.category || undefined,
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${state.settings?.seo?.siteUrl || ''}/` },
+              { '@type': 'ListItem', position: 2, name: 'Jurnal', item: `${state.settings?.seo?.siteUrl || ''}/jurnal` },
+              { '@type': 'ListItem', position: 3, name: article.title },
+            ],
+          },
+        ]
+      : [],
+  });
+
+  const [submittingComment, setSubmittingComment] = useState(false);
 
   if (!article) return <NotFoundPage />;
 
@@ -57,8 +91,9 @@ export default function ArticlePage() {
     }
   };
 
-  const handleCommentSubmit = (event) => {
+  const handleCommentSubmit = async (event) => {
     event.preventDefault();
+    if (submittingComment) return;
     const nextErrors = {};
     if (!commentForm.authorName.trim()) nextErrors.authorName = 'Nama wajib diisi.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(commentForm.authorEmail.trim())) {
@@ -70,8 +105,9 @@ export default function ArticlePage() {
     setCommentErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
+    setSubmittingComment(true);
     try {
-      service.submitComment({
+      await service.submitComment({
         articleId: article.id,
         articleSlug: article.slug,
         authorName: commentForm.authorName.trim(),
@@ -82,6 +118,8 @@ export default function ArticlePage() {
       toast('Terima kasih! Komentar Anda menunggu moderasi sebelum tampil di halaman ini.');
     } catch (error) {
       toast(error.message || 'Gagal mengirim komentar.', 'error');
+    } finally {
+      setSubmittingComment(false);
     }
   };
 
@@ -128,7 +166,7 @@ export default function ArticlePage() {
         </header>
 
         <div className="container article-cover">
-          <img src={article.image} alt={article.title} />
+          <img src={assetUrl(article.image)} alt={article.title} />
         </div>
 
         <div className="section article-content">
@@ -276,9 +314,9 @@ export default function ArticlePage() {
                 <span className="form-field__error">{commentErrors.body}</span>
               ) : null}
             </div>
-            <button type="submit" className="btn btn--primary btn--md">
+            <button type="submit" className="btn btn--primary btn--md" disabled={submittingComment}>
               <Send size={16} aria-hidden="true" />
-              Kirim komentar
+              {submittingComment ? 'Mengirim…' : 'Kirim komentar'}
             </button>
           </form>
         </div>

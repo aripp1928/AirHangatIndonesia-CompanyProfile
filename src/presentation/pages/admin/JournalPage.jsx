@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Newspaper, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
@@ -140,7 +141,7 @@ export default function JournalPage() {
 
   const closeDrawer = () => setDrawerOpen(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
     if (!form.title.trim()) nextErrors.title = 'Judul artikel wajib diisi.';
@@ -159,7 +160,7 @@ export default function JournalPage() {
     }
     try {
       const content = form.content.trim();
-      const saved = service.upsertArticle({
+      const saved = await service.upsertArticle({
         ...form,
         id: editing?.id,
         slug: editing?.slug,
@@ -186,15 +187,15 @@ export default function JournalPage() {
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleting) return;
     try {
-      service.deleteArticle(deleting.id);
+      await service.deleteArticle(deleting.id);
       toast(`Artikel "${deleting.title}" telah dihapus.`);
+      setDeleting(null);
     } catch (error) {
       toast(error.message || 'Gagal menghapus artikel.', 'error');
     }
-    setDeleting(null);
   };
 
   const hasFilter = Boolean(query.trim()) || categoryFilter !== 'all' || statusFilter !== 'all';
@@ -315,7 +316,7 @@ export default function JournalPage() {
                       <td>
                         <div className="table-article">
                           <span className="table-article__thumb">
-                            <img src={article.image} alt="" loading="lazy" />
+                            <img src={assetUrl(article.image)} alt="" loading="lazy" />
                           </span>
                           <div>
                             <strong>{article.title}</strong>

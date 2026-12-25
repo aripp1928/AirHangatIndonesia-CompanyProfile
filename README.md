@@ -1,110 +1,215 @@
 ﻿# Air Hangat Indonesia — Company Profile & CMS
 
-Aplikasi web **company profile + content management system (CMS)** untuk **PT Air Hangat Indonesia**, dibangun ulang dari nol sebagai SPA modern dengan **React 19 + Vite 8** dan **clean architecture**. Fokusnya bukan menyalin tampilan situs lama, melainkan menghadirkan pengalaman premium yang segar, profesional, dan mudah dikelola.
+Situs **company profile + content management system (CMS)** produksi untuk **PT Air Hangat Indonesia**. Dibangun dengan **React 19 + Vite 8** di sisi frontend dan **Supabase** (Auth, Postgres + Row Level Security, Storage) sebagai backend, lalu dideploy ke **GitHub Pages**.
+
+Aplikasi berjalan dalam dua mode yang ditentukan otomatis dari environment:
+
+| Mode | Kondisi | Penyimpanan | Keterangan |
+|------|---------|-------------|------------|
+| **Produksi (Supabase)** | `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` terisi | Supabase Auth, Postgres (RLS), Storage bucket `media` | Dipakai di situs live |
+| **Demo lokal** | Keduanya kosong | `localStorage` browser | Untuk pengembangan/eksplorasi tanpa backend |
+
+---
 
 ## Fitur Utama
 
 ### Situs publik
-- **Beranda editorial** — hero dengan kartu visual mengambang, statistik pencapaian, marquee merek, solusi/kategori, cerita perusahaan, katalog unggulan dengan tab, layanan, testimoni, dan jurnal terbaru.
-- **Katalog produk** — 273 produk dengan pencarian langsung (fuzzy + autocomplete), chip kategori, filter merek, dan popover **Filter** untuk rentang harga, rating, diskon, serta ketersediaan stok; ditambah pengurutan rekomendasi/terlaris/termurah/termahal/terbaru/rating. Chip kategori tersinkron ke query string (`?kategori=<slug>`).
-- **Detail produk** — galeri visual bertema, harga & harga coret, quick specs, keunggulan, spesifikasi teknis, kategori terkait, CTA WhatsApp, dan produk terkait.
-- **Layanan** — kartu layanan end-to-end, alur kerja 4 langkah, jaminan layanan, dan FAQ.
-- **Tentang Kami** — cerita perusahaan, pita statistik, visi & misi, nilai perusahaan, serta galeri foto instalasi.
-- **Jurnal** — artikel unggulan, pencarian, filter kategori, dan daftar artikel.
-- **Detail artikel** — hero gelap, cover, artikel panjang yang nyaman dibaca, tag, aside sticky, berbagi WhatsApp, dan artikel terkait.
-- **Kontak** — formulir yang tersimpan ke kotak masuk CMS, dukungan `?produk=<nama>` untuk menanyakan produk tertentu, kartu kontak cepat, detail kantor, dan peta ilustratif.
-- **Legal & 404** — Kebijakan Privasi, Syarat & Ketentuan, dan halaman 404 yang tetap mengarahkan pengunjung ke tujuan berguna.
-- **Tema aksen dinamis** — `magenta`, `biru`, `langit`, dan `samudra` diterapkan lewat CSS variables ke situs publik maupun CMS.
-- Semua rute lama (`/shop`, `/jasa-servis`, `/blog`, `/kontak-kami`, `/privacy-policy`) dialihkan ke rute baru.
+- **Beranda editorial** — hero dengan kartu mengambang, statistik, marquee merek, kategori/solusi, cerita perusahaan, katalog unggulan, layanan, testimoni, dan jurnal terbaru.
+- **Katalog produk** — 273 produk dengan pencarian langsung, chip kategori tersinkron query string (`?kategori=<slug>`), filter merek, rentang harga, rating, diskon, ketersediaan stok, dan pengurutan.
+- **Detail produk** — galeri, harga & harga coret, quick specs, keunggulan, spesifikasi teknis, CTA WhatsApp, dan produk terkait.
+- **Layanan, Tentang Kami, Jurnal, Detail Artikel, Kontak, Legal, dan 404** — seluruhnya dikelola dari CMS dan memakai SEO per halaman.
+- **Tema aksen dinamis** — `magenta`, `biru`, `langit`, `samudra` diterapkan lewat CSS variables ke situs publik dan CMS.
+- **Alih rute lama** — `/shop`, `/jasa-servis`, `/blog`, `/kontak-kami`, `/privacy-policy`.
+- **Komentar artikel & formulir kontak** — tersimpan ke Supabase dan tampil di CMS setelah lolos moderasi/status baca.
 
 ### CMS Admin (`/admin`)
-- **Autentikasi & RBAC** — login dengan sesi tersimpan dan dukungan "Ingat saya", perlindungan rute, serta 4 role: **Super Admin** (akses penuh), **Admin** (konten & akun terbatas), **Editor** (halaman, jurnal, media), dan **Subscriber** (hanya profil sendiri). Menu dan aksi menyesuaikan izin masing-masing role.
-- **Dashboard** — ringkasan statistik sesuai role, pipeline publikasi, sebaran pengguna, pesan terbaru, aksi cepat, dan artikel terbaru.
-- **Hero & Beranda** — sunting pesan utama, tombol aksi, visual, kartu mengambang, dan angka pencapaian dengan pratinjau langsung.
-- **Tentang Kami** — kelola cerita, visi, misi, foto, nilai, dan statistik.
-- **Testimoni** — tambah, sunting, hapus, atur rating, warna avatar, dan status tayang/draf.
-- **Produk** — tabel 273 produk dengan pencarian, filter kategori & status, drawer editor lengkap (harga, label, gambar, spesifikasi, keunggulan, penempatan).
-- **Kategori** — kartu visual bertema dengan jumlah produk, status tampil di beranda, dan editor drawer.
-- **Layanan** — kelola layanan, ikon, ringkasan, detail, poin keunggulan, dan status.
-- **Jurnal** — tulis/sunting artikel, kategori, penulis, tanggal, estimasi baca, gambar, ringkasan, isi, artikel unggulan, dan status.
-- **Pesan Masuk** — kotak masuk dua panel, cari/filter, tandai dibaca, balas via email/WhatsApp/telepon, dan hapus.
-- **Komentar** — moderasi komentar artikel (setujui, tolak, kembalikan ke antrean, hapus) dengan filter status dan artikel.
-- **Media Library** — kelola aset gambar, unggah dari perangkat (dikompres otomatis ke WebP), cari, dan salin tautan.
-- **Pengguna** — kelola akun CMS, role, status aktif/nonaktif, dan atur ulang kata sandi sesuai izin.
-- **Log Aktivitas** — jejak audit aksi penting (login, perubahan konten, pengguna, pengaturan) dengan pencarian dan filter.
-- **Profil Saya** — ubah nama, kontak, bio, dan kata sandi akun sendiri.
-- **Pengaturan** — identitas perusahaan, tema warna, kontak & lokasi, media sosial, kanal marketplace, serta reset seluruh data demo.
-- **Penyimpanan lokal** — seluruh perubahan disimpan di `localStorage` browser (`ahi-cms-content-v1`, `ahi-cms-users-v1`, `ahi-cms-session-v1`) dan langsung tercermin di situs publik. Tidak ada backend yang diperlukan.
+- **Autentikasi asli** — Supabase Auth (email + kata sandi), sesi "Ingat saya", validasi sesi berkala, ganti kata sandi sendiri, dan reset kata sandi oleh Super Admin lewat menu Pengguna.
+- **RBAC 4 peran** — ditegakkan di UI, application service, **RLS Postgres**, dan Edge Function:
+
+  | Peran | Akses |
+  |-------|-------|
+  | `super_admin` | Akses penuh: konten, pengguna, pengaturan situs & SEO, log aktivitas |
+  | `admin` | Kelola seluruh konten, moderasi pesan/komentar, kelola editor & subscriber |
+  | `editor` | Halaman (hero/tentang), jurnal miliknya (draf → ajukan), media miliknya, profil |
+  | `subscriber` | Hanya profil sendiri |
+
+- **Content workflow** — status `draft`, `published`, `scheduled` (dengan `publish_at`), `archived`; artikel draf editor diajukan untuk ditinjau sebelum diterbitkan.
+- **Dashboard** — ringkasan statistik sesuai peran, pipeline publikasi, pesan terbaru, aksi cepat.
+- **Konten lengkap** — Produk, Kategori, Layanan, Testimoni, Jurnal, Hero & Beranda, Tentang Kami.
+- **Pesan Masuk & Komentar** — kotak masuk dua panel, cari/filter, tandai dibaca, balas email/WhatsApp/telepon; moderasi komentar (setujui/tolak/antrean/hapus).
+- **Media Library** — unggah gambar (dikompres otomatis ke WebP di browser, maks. 5 MB) ke Supabase Storage `media/<user-id>/<file>`, salin URL publik, atau pilih galeri aset bawaan.
+- **Pengguna** — buat/ubah/nonaktifkan/hapus akun, atur peran, atur ulang kata sandi lewat Edge Function `admin-users` (service role tidak pernah menyentuh browser). Super Admin aktif terakhir dilindungi.
+- **Log Aktivitas & Revisi Konten** — audit aksi penting (login, CRUD, publikasi, pengguna, pengaturan) plus riwayat revisi otomatis di Postgres.
+- **Pengaturan Situs & SEO** — identitas, tema, kontak, media sosial, marketplace, dan SEO (lihat bagian SEO).
+
+### SEO
+- **Pengaturan SEO di CMS** (`/admin/pengaturan`): meta title, meta description, keywords, URL kanonis situs, gambar Open Graph/Twitter, akun Twitter/X, kode verifikasi Google Search Console, dan saklar **izinkan indeks mesin pencari** — dilengkapi pratinjau hasil pencarian.
+- **Runtime** (`usePageSeo`) — setiap halaman publik memperbarui `title`, meta description/keywords, canonical, Open Graph, Twitter Card, robots, Google verification, dan JSON-LD (Organization, WebSite, BreadcrumbList, Product, Article) dari `settings.seo` + data halaman.
+- **Build-time** (`scripts/prepare-pages.mjs`) — menulis blok SEO statis per rute (penting untuk crawler/WhatsApp), `sitemap.xml`, `robots.txt` (mengikuti `allowIndexing`), folder HTML per rute, `404.html`, dan `.nojekyll`. Jika env Supabase tersedia saat build, script membaca settings/artikel/produk terbaru dari Supabase; jika tidak, memakai data seed.
+- **Noindex** untuk seluruh halaman `/admin`, `/login`, dan 404.
+- Domain kanonis diatur dari `settings.seo.siteUrl` (default: `https://aripp1928.github.io/AirHangatIndonesia-CompanyProfile`).
+
+---
 
 ## Teknologi
 
-- **React 19** + **Vite 8**
-- **React Router 7** (nested routes)
-- **Lucide React** untuk ikon
-- **CSS murni** dengan design tokens & variabel tema (tanpa framework CSS)
-- **Fontsource**: Plus Jakarta Sans (display), DM Sans (body), Instrument Serif (aksen italic)
-- **ESLint 10** dengan flat config, `react-hooks`, dan `react-refresh`
+- **React 19** + **Vite 8** (route publik & admin di-*code-split*, vendor dipecah per chunk)
+- **React Router 7** (nested routes, `basename` mengikuti `VITE_BASE_PATH`)
+- **Supabase**: `@supabase/supabase-js` (Auth, Postgres + RLS, Storage, Edge Function Deno)
+- **Lucide React** untuk ikon, **CSS murni** dengan design tokens & variabel tema
+- **Fontsource**: Plus Jakarta Sans, DM Sans, Instrument Serif
+- **ESLint 10** (flat config, `react-hooks`, `react-refresh`)
 
-## Menjalankan Proyek
+---
+
+## Menjalankan Proyek (Lokal)
 
 ```bash
 npm install
-npm run dev       # server pengembangan di http://localhost:5173
-npm run build     # build produksi ke dist/
-npm run preview   # pratinjau hasil build
-npm run lint      # pemeriksaan kualitas kode
+cp .env.example .env      # Windows PowerShell: Copy-Item .env.example .env
+npm run dev               # http://localhost:5173 (mode demo jika env Supabase kosong)
+npm run lint              # pemeriksaan kualitas kode
+npm run build             # build produksi ke dist/ (subpath GitHub Pages)
+npm run build:pages       # build + siapkan rute SPA, SEO statis, sitemap, robots
+npm run preview           # pratinjau build di http://localhost:4173/AirHangatIndonesia-CompanyProfile/
 ```
 
-## Deploy Gratis (GitHub Pages)
+> `npm run dev` selalu berjalan di root (`/`). Build & preview default ke subpath `/AirHangatIndonesia-CompanyProfile/`; set `VITE_BASE_PATH=/` untuk root/custom domain.
 
-Situs ini ter-deploy otomatis ke GitHub Pages melalui workflow `.github/workflows/deploy.yml` setiap kali branch `main` di-push.
+---
 
-- **URL publik:** https://muhammadrobitzainulhaq.github.io/
-- **Repo:** https://github.com/muhammadrobitzainulhaq/muhammadrobitzainulhaq.github.io
-- **Build:** `npm ci` → `npm run build` → `node scripts/prepare-pages.mjs` (membuat `404.html`, `.nojekyll`, dan folder rute agar tautan dalam tetap HTTP 200) → deploy artefak `dist/`.
-- **Deploy manual:** push ke `main` atau jalankan workflow **Deploy ke GitHub Pages** dari tab Actions.
+## Menyiapkan Produksi dengan Supabase
+
+### 1. Buat proyek & jalankan migrasi
+1. Buat proyek di [supabase.com](https://supabase.com) (catat **Project URL**, **anon public key**, dan **service_role key** dari Project Settings → API).
+2. Jalankan migrasi berurutan di **SQL Editor** (atau `supabase db push`):
+   - `supabase/migrations/0001_schema.sql` — tabel, indeks, trigger `updated_at`, sinkronisasi `auth.users → profiles`, trigger audit revisi.
+   - `supabase/migrations/0002_rls.sql` — helper role & RLS seluruh tabel.
+   - `supabase/migrations/0003_storage.sql` — bucket publik `media` + policy baca/unggah/hapus.
+   - `supabase/migrations/0004_service_role_grants.sql` — hak akses `service_role` untuk seed & Edge Function.
+   - `supabase/migrations/0005_fix_profiles_grant.sql` — grant `SELECT` tabel `profiles` untuk pengguna login.
+
+### 2. Deploy Edge Function
+```bash
+supabase link --project-ref <project-ref>
+supabase functions deploy admin-users
+# Opsional: batasi CORS ke domain produksi
+supabase secrets set ALLOWED_ORIGIN=https://aripp1928.github.io
+```
+`admin-users` memverifikasi JWT pemanggil, memeriksa peran di tabel `profiles`, lalu memakai service role yang tersedia otomatis di runtime Edge Function untuk membuat/mengubah/menghapus akun Auth.
+
+### 3. Isi `.env` lokal & seed data
+Isi variabel berikut di `.env` (jangan di-commit):
+
+```bash
+VITE_SUPABASE_URL=https://<project-ref>.supabase.co
+VITE_SUPABASE_ANON_KEY=<anon-key>
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
+SEED_SUPER_ADMIN_EMAIL=superadmin@airhangatindonesia.com
+SEED_SUPER_ADMIN_PASSWORD=<kata-sandi-kuat-min-8-karakter>
+# SEED_EXTRA_ACCOUNTS=true                  # opsional: ikut buat akun admin/editor/subscriber
+```
+
+```bash
+npm run seed:dry     # validasi jumlah baris tanpa koneksi
+npm run seed         # tulis 273 produk, konten, settings/SEO, halaman, dan akun super admin
+# npm run seed -- --force   # timpa baris seed yang sudah ada & reset settings/pages ke seed
+```
+
+Catatan seed:
+- ID memakai ID deterministik seed; `--force` melakukan upsert penuh, tanpa `--force` baris yang sudah ada dilewati.
+- `settings`/`pages` selalu digabung dengan data CMS yang sudah ada (kecuali `--force`).
+- Akun tambahan (`SEED_EXTRA_ACCOUNTS=true`) memakai kata sandi demo default bila env password tidak diisi — ganti setelah login pertama.
+- Service role **hanya** dipakai script seed dan Edge Function, tidak pernah masuk bundle frontend.
+
+### 4. Deploy ke GitHub Pages
+Workflow `.github/workflows/deploy.yml` berjalan setiap push ke `main` (atau manual dari tab Actions):
+1. Set **Repository variables/secrets**:
+   - Secrets: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+   - Variable opsional: `VITE_SEO_SITE_URL` (override URL kanonis saat build)
+2. Set **Settings → Pages → Source: GitHub Actions**.
+3. Workflow menjalankan `npm ci` → `npm run build` → `node scripts/prepare-pages.mjs` → unggah `dist/`.
+
+- **URL publik:** https://aripp1928.github.io/AirHangatIndonesia-CompanyProfile/
+- **Repo:** https://github.com/aripp1928/AirHangatIndonesia-CompanyProfile
+
+### Custom domain
+1. Set `VITE_BASE_PATH: /` di `.github/workflows/deploy.yml`.
+2. Tambahkan file `public/CNAME` berisi domain (mis. `airhangatindonesia.com`) dan atur DNS ke GitHub Pages.
+3. Ubah **site URL** di `/admin/pengaturan` → Pengaturan SEO ke `https://domain-anda`, lalu push ulang agar `sitemap.xml`/`robots.txt` mengikuti domain baru.
+
+---
+
+## Environment Variables
+
+| Variabel | Dipakai di | Wajib | Keterangan |
+|----------|-----------|-------|------------|
+| `VITE_SUPABASE_URL` | Frontend, prepare-pages | Produksi | Project URL Supabase |
+| `VITE_SUPABASE_ANON_KEY` | Frontend, prepare-pages | Produksi | Anon public key (aman di browser, dilindungi RLS) |
+| `VITE_BASE_PATH` | Vite build | Tidak | Default build `/AirHangatIndonesia-CompanyProfile/`; `npm run dev` tetap `/` |
+| `VITE_SEO_SITE_URL` | prepare-pages | Tidak | Override URL kanonis untuk sitemap/robots/HTML statis |
+| `SUPABASE_URL` | Script seed | Seed | Alternatif `VITE_SUPABASE_URL` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Script seed | Seed | **Rahasia** — jangan beri prefix `VITE_` |
+| `SEED_SUPER_ADMIN_EMAIL` / `SEED_SUPER_ADMIN_PASSWORD` | Script seed | Seed | Akun super admin awal (password min. 8 karakter) |
+| `SEED_EXTRA_ACCOUNTS` | Script seed | Tidak | `true` untuk membuat akun admin/editor/subscriber |
+| `SEED_ADMIN_*`, `SEED_EDITOR_*`, `SEED_SUBSCRIBER_*` | Script seed | Tidak | Email/password kustom untuk akun tambahan |
+| `ALLOWED_ORIGIN` | Edge Function | Tidak | Origin CORS yang diizinkan (default `*`) |
+
+Contoh lengkap tersedia di `.env.example`.
+
+---
 
 ## Arsitektur
 
-Proyek mengikuti **clean architecture** dengan ketergantungan satu arah:
+Clean architecture dengan ketergantungan satu arah:
 
 ```
 src/
-  domain/                 # Entitas, aturan bisnis, kontrak repositori, tema, RBAC
-    content.js            # Bentuk state konten, seed helpers, THEMES, helper murni
-    rbac.js               # Role, permission, dan aturan akses murni
-    ContentRepository.js  # Port repositori konten (load/save/reset)
-    AuthRepository.js     # Port repositori autentikasi (users/session)
-  application/            # Use case / orkestrasi
-    ContentService.js     # Operasi CRUD konten, validasi, persistensi
-    AuthService.js        # Login, sesi, manajemen pengguna, log aktivitas
-  infrastructure/         # Detail teknis yang dapat diganti
-    seedContent.js        # Data awal situs (termasuk katalog 273 produk)
-    seedUsers.js          # Akun demo & kredensial awal
-    LocalStorageContentRepository.js
-    LocalStorageAuthRepository.js
-    container.js          # Komposisi dependensi
-  presentation/           # UI (React)
-    components/
-      brand/              # BrandLogo, WhatsAppIcon
-      ui/                 # Button, ProductCard, ArticleCard, dll.
-      public/             # Header, Footer, Hero, CTA, dll.
-      admin/              # Shell, Drawer, Field, Toggle, ImagePicker, dll.
+  domain/                 # Aturan bisnis murni & kontrak
+    content.js            # Bentuk state, THEMES, helper status/konten
+    rbac.js               # Role, permission, aturan akses
+    ContentRepository.js  # Port repositori konten
+    AuthRepository.js     # Port repositori autentikasi
+  application/            # Use case / orkestrasi (async)
+    ContentService.js     # CRUD konten, validasi, upload media, pengaturan, SEO
+    AuthService.js        # Login, sesi, manajemen pengguna, RBAC
+  infrastructure/         # Adapter teknis yang dapat ditukar
+    SupabaseContentRepository.js / SupabaseAuthRepository.js
+    LocalStorageContentRepository.js / LocalStorageAuthRepository.js   # mode demo
+    mediaStorage.js       # SupabaseMediaStorage (bucket `media`) / LocalMediaStorage
+    imageCompression.js   # Kompresi gambar → WebP di browser
+    supabaseClient.js     # Klien browser (anon key + storage sesi "Ingat saya")
+    supabaseErrors.js     # Pesan error ramah
+    container.js          # Composition root + `runtimeMode` ('supabase' | 'demo')
+    seedContent.js, importedCatalog.js, seedUsers.js
+  presentation/           # UI React
+    components/{brand,ui,public,admin}/
     layouts/              # PublicLayout, AdminLayout
-    pages/
-      public/             # Halaman situs publik
-      admin/              # Halaman CMS
-    providers/            # ContentProvider, ToastProvider
-    hooks/                # useContent, useToast, usePageTitle, useReveal, ...
-    utils/                # format.js, icons.js, image.js (di dalam presentation/)
+    pages/{public,admin}/
+    providers/            # AuthProvider, ContentProvider, ToastProvider
+    hooks/                # usePageSeo, usePageTitle, useContent, useAuth, ...
+    utils/                # assetUrl (subpath), format, image, icons
   styles/                 # tokens, base, components, layout, home, pages, admin
-  App.jsx                 # Definisi rute
-  main.jsx                # Entry point
-public/
-  images/                 # Aset gambar produk, proyek, merek, marketplace, logo & favicon
+  App.jsx, main.jsx
+scripts/
+  prepare-pages.mjs       # Rute SPA, SEO statis, sitemap, robots, 404.html
+  seed-supabase.mjs       # Seed Postgres + Auth dari seedContent/seedUsers
+supabase/
+  migrations/0001_schema.sql … 0005_fix_profiles_grant.sql
+  functions/admin-users/index.ts
+  config.toml
 ```
 
-Alur data: `presentation → application (ContentService/AuthService) → domain (ContentRepository/AuthRepository port) ← infrastructure (LocalStorage*Repository)`. Presentasi tidak pernah menyentuh `localStorage` secara langsung.
+Alur data: `presentation → application → domain (port) ← infrastructure (Supabase/Local adapter)`. Presentasi tidak pernah menyentuh Supabase/`localStorage` secara langsung. 
+
+### Panduan pengembangan
+- **Menambah kolom/entitas**: tambahkan di `0001_schema.sql` + policy `0002_rls.sql`, lalu petakan snake_case↔camelCase di `SupabaseContentRepository.js` (dan adapter lokal + seed agar mode demo tetap jalan).
+- **Menambah halaman admin**: buat halaman di `src/presentation/pages/admin/`, daftarkan rute lazy + guard permission di `App.jsx`, tambahkan menu di `AdminSidebar.jsx`, dan izin di `domain/rbac.js` bila perlu.
+- **Mengganti backend**: cukup buat adapter baru yang mengimplementasikan `ContentRepository`/`AuthRepository`, lalu daftarkan di `container.js`.
+- **Aset gambar**: gunakan `assetUrl()` untuk `<img>`/unduhan dan `absoluteAssetUrl()` untuk meta SEO agar tetap benar di subpath.
+
+---
 
 ## Peta Rute
 
@@ -119,8 +224,7 @@ Alur data: `presentation → application (ContentService/AuthService) → domain
 | `/jurnal` | Jurnal & artikel |
 | `/jurnal/:slug` | Detail artikel |
 | `/kontak` | Kontak (`?produk=<nama>`) |
-| `/kebijakan-privasi` | Kebijakan Privasi |
-| `/syarat-ketentuan` | Syarat & Ketentuan |
+| `/kebijakan-privasi`, `/syarat-ketentuan` | Legal |
 | `*` | Halaman 404 |
 
 Alih rute: `/shop → /produk`, `/jasa-servis → /layanan`, `/blog → /jurnal`, `/kontak-kami → /kontak`, `/privacy-policy → /kebijakan-privasi`.
@@ -143,17 +247,34 @@ Alih rute: `/shop → /produk`, `/jasa-servis → /layanan`, `/blog → /jurnal`
 | `/admin/pengguna` | Pengguna |
 | `/admin/aktivitas` | Log Aktivitas |
 | `/admin/profil` | Profil Saya |
-| `/admin/pengaturan` | Pengaturan & tema |
+| `/admin/pengaturan` | Pengaturan situs, tema & SEO |
+
+---
 
 ## Tema & Desain
 
-- **Palet root**: primer `#005CB9`, sekunder `#009FE3`, aksen `#E6007E`, latar `#F0F8FF`, teks utama `#172B4D`, teks sekunder `#64748B`, border `#DCE7F0`, dan gradien merek `linear-gradient(135deg, #005CB9, #009FE3)`.
-- **Empat tema aksen**: **Magenta** (default, `#E6007E`), **Biru** (`#005CB9`), **Langit** (`#009FE3`), dan **Samudra** (`#0B3B75`) — dapat diganti langsung dari `/admin/pengaturan` dan tersinkron ke situs publik maupun CMS.
-- **Tone kategori & avatar** memakai palet biru–sian–magenta (biru langit, biru primer, sian, indigo, abu kebiruan, magenta, merah muda).
-- Tipografi editorial: Plus Jakarta Sans, DM Sans, dan Instrument Serif italic untuk aksen.
-- Komponen besar dengan radius lembut, tombol pill, bayangan halus, dan dukungan `prefers-reduced-motion`.
+- **Palet root**: primer `#005CB9`, sekunder `#009FE3`, aksen `#E6007E`, latar `#F0F8FF`, teks utama `#172B4D`, teks sekunder `#64748B`, border `#DCE7F0`.
+- **Empat tema aksen**: **Magenta** (default), **Biru**, **Langit**, **Samudra** — diatur dari `/admin/pengaturan` dan tersinkron ke publik + CMS.
+- **Tipografi**: Plus Jakarta Sans, DM Sans, Instrument Serif italic untuk aksen.
+- Dukungan `prefers-reduced-motion`, fokus keyboard, dan layout responsif.
 
-## Akun Demo CMS
+---
+
+## Keamanan & Operasional
+
+- **Anon key hanya untuk browser** dan seluruh akses data dibatasi RLS (`0002_rls.sql`); tidak ada data sensitif yang bisa diakses tanpa hak.
+- **Service role** hanya di script seed lokal dan Edge Function `admin-users`; tidak ada env `VITE_*` rahasia.
+- **Sesi** divalidasi ulang berkala dan saat tab kembali fokus; akun nonaktif/terhapus langsung keluar.
+- **Upload media** dibatasi 5 MB dan tipe gambar `webp/jpeg/png/gif/svg`; objek disimpan di folder UUID milik pengunggah.
+- **Error boundary & bootstrap gate** menampilkan status memuat/error yang ramah dan tombol coba lagi.
+- **Rahasia** disimpan di GitHub Actions secrets / `.env` lokal (di-ignore), bukan di repo.
+- `index.html` dan `public/robots.txt` + `public/sitemap.xml` berisi default deploy; `scripts/prepare-pages.mjs` menimpanya saat build sesuai data Supabase/seed.
+
+---
+
+## Mode Demo Lokal & Akun Demo
+
+Bila env Supabase kosong, aplikasi memakai adapter `localStorage` (`ahi-cms-content-v1`, `ahi-cms-users-v1`, `ahi-cms-session-v1`). Panel akun demo hanya tampil di mode ini, dan reset data tersedia di **Pengaturan → Reset data demo**.
 
 | Role | Email | Kata sandi |
 |------|-------|------------|
@@ -162,13 +283,9 @@ Alih rute: `/shop → /produk`, `/jasa-servis → /layanan`, `/blog → /jurnal`
 | Editor | `editor@airhangatindonesia.com` | `Editor123!` |
 | Subscriber | `subscriber@airhangatindonesia.com` | `Subscriber123!` |
 
-## Catatan CMS Demo
+Di mode Supabase, kata sandi diatur lewat `SEED_SUPER_ADMIN_PASSWORD` (dan env password tambahan) atau menu **Pengguna**.
 
-- Autentikasi, RBAC, dan seluruh konten berjalan **lokal di browser** (tanpa backend) dan disimpan di `localStorage`. Cocok untuk demo, prototipe, dan pengelolaan konten lokal.
-- Data awal dapat dikembalikan kapan saja melalui **Pengaturan → Reset ke data awal** (termasuk akun demo).
-- Gambar dapat dipilih dari galeri aset bawaan, ditempel sebagai URL, atau diunggah dari perangkat (dikompres otomatis menjadi WebP/data URL di browser).
-- Konten berstatus **Draf** tidak ditampilkan di situs publik. Testimoni berstatus draf juga disembunyikan.
-- Untuk produksi, ganti `LocalStorageContentRepository` dan `LocalStorageAuthRepository` dengan adapter backend (REST/GraphQL/CMS headless) tanpa mengubah lapisan presentasi maupun use case.
+---
 
 ## Lisensi & Atribusi
 

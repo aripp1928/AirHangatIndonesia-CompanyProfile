@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
+import { assetUrl } from '../../utils/assetUrl.js';
 
 const LOGO_BY_TONE = {
-  dark: '/images/logo/ahi-logo.png',
-  light: '/images/logo/ahi-logo-light.png',
+  dark: assetUrl('/images/logo/ahi-logo.png'),
+  light: assetUrl('/images/logo/ahi-logo-light.png'),
 };
 
 /**

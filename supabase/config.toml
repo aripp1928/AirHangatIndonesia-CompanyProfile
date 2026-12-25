@@ -1,0 +1,7 @@
+# Konfigurasi Supabase CLI untuk proyek Air Hangat Indonesia.
+# Hubungkan proyek dengan: supabase link --project-ref <project-ref>
+project_id = "air-hangat-indonesia"
+
+[functions.admin-users]
+# JWT wajib diverifikasi; peran pemanggil diperiksa di dalam fungsi.
+verify_jwt = true

@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Package, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import PageHeader from '../../components/admin/PageHeader.jsx';
@@ -138,7 +139,7 @@ export default function ProductsPage() {
 
   const closeDrawer = () => setDrawerOpen(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
     if (!form.name.trim()) nextErrors.name = 'Nama produk wajib diisi.';
@@ -160,7 +161,7 @@ export default function ProductsPage() {
     const description = form.description.trim();
 
     try {
-      service.upsertProduct({
+      await service.upsertProduct({
         id: editing?.id,
         slug: editing?.slug,
         name: form.name.trim(),
@@ -189,15 +190,15 @@ export default function ProductsPage() {
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleting) return;
     try {
-      service.deleteProduct(deleting.id);
+      await service.deleteProduct(deleting.id);
       toast(`Produk "${deleting.name}" telah dihapus.`);
+      setDeleting(null);
     } catch (error) {
       toast(error.message || 'Gagal menghapus produk.', 'error');
     }
-    setDeleting(null);
   };
 
   const hasFilter = Boolean(query.trim()) || categoryFilter !== 'all' || statusFilter !== 'all';
@@ -314,7 +315,7 @@ export default function ProductsPage() {
                     <td>
                       <div className="table-product">
                         <span className={`table-product__thumb tone-${product.categorySlug === 'solar-water-heater' ? 'sun' : 'stone'}`}>
-                          <img src={product.image} alt="" loading="lazy" />
+                          <img src={assetUrl(product.image)} alt="" loading="lazy" />
                         </span>
                         <div>
                           <strong>{product.name}</strong>

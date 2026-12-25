@@ -20,7 +20,7 @@ const ROLE_SUMMARIES = {
 
 export default function ProfilePage() {
   usePageTitle('Profil Saya');
-  const { user, authService, sessionExpiresAt } = useAuth();
+  const { user, authService, sessionExpiresAt, isDemo } = useAuth();
   const { toast } = useToast();
 
   const [form, setForm] = useState({
@@ -49,11 +49,12 @@ export default function ProfilePage() {
     }
   };
 
-  const handleProfileSubmit = (event) => {
+  const handleProfileSubmit = async (event) => {
     event.preventDefault();
+    if (savingProfile) return;
     const nextErrors = {};
     if (!form.name.trim()) nextErrors.name = 'Nama wajib diisi.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    if (isDemo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       nextErrors.email = 'Alamat email tidak valid.';
     }
     setErrors(nextErrors);
@@ -61,7 +62,7 @@ export default function ProfilePage() {
 
     setSavingProfile(true);
     try {
-      authService.updateProfile({
+      await authService.updateProfile({
         name: form.name.trim(),
         email: form.email.trim(),
         phone: form.phone.trim(),
@@ -146,13 +147,22 @@ export default function ProfilePage() {
             <Field label="Nama lengkap" htmlFor="profile-name" required error={errors.name} full>
               <input id="profile-name" type="text" value={form.name} onChange={setField('name')} />
             </Field>
-            <Field label="Email" htmlFor="profile-email" required error={errors.email} full>
+            <Field
+              label="Email"
+              htmlFor="profile-email"
+              required
+              error={errors.email}
+              full
+              hint={isDemo ? undefined : 'Email/login hanya dapat diubah oleh Super Admin melalui menu Pengguna.'}
+            >
               <input
                 id="profile-email"
                 type="email"
                 autoComplete="email"
                 value={form.email}
                 onChange={setField('email')}
+                readOnly={!isDemo}
+                aria-readonly={!isDemo}
               />
             </Field>
             <Field label="Nomor telepon / WhatsApp" htmlFor="profile-phone" full>

@@ -22,6 +22,16 @@ const baseSeed = {
     "hours": "Call center 24 jam · Kantor Senin–Sabtu, 08.00–17.00 WIB",
     "announcement": "Konsultasi & survei lokasi gratis untuk pemasangan di seluruh Indonesia.",
     "theme": "magenta",
+    "seo": {
+      "title": "Air Hangat Indonesia — Solusi Air Hangat & Energi Bersih",
+      "description": "PT Air Hangat Indonesia — pusat water heater, filter air, panel surya, dan layanan instalasi profesional. Temukan solusi air hangat hemat energi untuk hunian dan bisnis Anda.",
+      "keywords": "water heater, solar water heater, heat pump, filter air, panel surya, air hangat indonesia",
+      "siteUrl": "https://aripp1928.github.io/AirHangatIndonesia-CompanyProfile",
+      "ogImage": "/images/hero/hero-3.webp",
+      "twitterHandle": "",
+      "googleSiteVerification": "",
+      "allowIndexing": true
+    },
     "socials": {
       "instagram": "https://www.instagram.com/airhangatindonesia/",
       "facebook": "https://www.facebook.com/airhangatindonesia/",

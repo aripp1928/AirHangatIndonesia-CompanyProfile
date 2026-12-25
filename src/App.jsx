@@ -1,20 +1,25 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { useAuth } from './presentation/hooks/useAuth.js';
+import { useContent } from './presentation/hooks/useContent.js';
 import PublicLayout from './presentation/layouts/PublicLayout.jsx';
 import AdminLayout from './presentation/layouts/AdminLayout.jsx';
 import { RequireAuth, RequirePermission } from './presentation/components/admin/RouteGuard.jsx';
 import { PERMISSIONS as P } from './domain/rbac.js';
 
+// Beranda & halaman legal dimuat langsung agar tampilan awal cepat; halaman
+// publik lain dipecah per-rute supaya bundle awal tetap ringan.
 import HomePage from './presentation/pages/public/HomePage.jsx';
-import ProductsPage from './presentation/pages/public/ProductsPage.jsx';
-import ProductDetailPage from './presentation/pages/public/ProductDetailPage.jsx';
-import ServicesPage from './presentation/pages/public/ServicesPage.jsx';
-import AboutPage from './presentation/pages/public/AboutPage.jsx';
-import JournalPage from './presentation/pages/public/JournalPage.jsx';
-import ArticlePage from './presentation/pages/public/ArticlePage.jsx';
-import ContactPage from './presentation/pages/public/ContactPage.jsx';
 import LegalPage from './presentation/pages/public/LegalPage.jsx';
 import NotFoundPage from './presentation/pages/public/NotFoundPage.jsx';
+
+const ProductsPage = lazy(() => import('./presentation/pages/public/ProductsPage.jsx'));
+const ProductDetailPage = lazy(() => import('./presentation/pages/public/ProductDetailPage.jsx'));
+const ServicesPage = lazy(() => import('./presentation/pages/public/ServicesPage.jsx'));
+const AboutPage = lazy(() => import('./presentation/pages/public/AboutPage.jsx'));
+const JournalPage = lazy(() => import('./presentation/pages/public/JournalPage.jsx'));
+const ArticlePage = lazy(() => import('./presentation/pages/public/ArticlePage.jsx'));
+const ContactPage = lazy(() => import('./presentation/pages/public/ContactPage.jsx'));
 
 // CMS pages are code-split so public visitors never download admin code.
 const LoginPage = lazy(() => import('./presentation/pages/admin/LoginPage.jsx'));
@@ -38,9 +43,59 @@ const guard = (permission, element) => (
   <RequirePermission permission={permission}>{element}</RequirePermission>
 );
 
+function BootstrapGate({ children }) {
+  const { initialized } = useAuth();
+  const { state, reload } = useContent();
+  const [retrying, setRetrying] = useState(false);
+
+  if (!initialized || (state.loading && !state.settings)) {
+    return (
+      <div className="boot-screen" role="status" aria-live="polite">
+        <span className="boot-screen__spinner" aria-hidden="true" />
+        <p>Menyiapkan Air Hangat Indonesia…</p>
+      </div>
+    );
+  }
+
+  if (!state.settings) {
+    return (
+      <div className="boot-screen boot-screen--error" role="alert">
+        <h1>Konten belum dapat dimuat</h1>
+        <p>{state.error || 'Terjadi kendala saat menghubungi server. Periksa koneksi internet Anda.'}</p>
+        <button
+          type="button"
+          className="btn btn--primary btn--md"
+          disabled={retrying}
+          onClick={async () => {
+            setRetrying(true);
+            try {
+              await reload();
+            } finally {
+              setRetrying(false);
+            }
+          }}
+        >
+          {retrying ? 'Mencoba lagi…' : 'Coba lagi'}
+        </button>
+      </div>
+    );
+  }
+
+  return children;
+}
+
 export default function App() {
   return (
-    <Routes>
+    <BootstrapGate>
+      <Suspense
+        fallback={
+          <div className="boot-screen boot-screen--route" role="status" aria-live="polite">
+            <span className="boot-screen__spinner" aria-hidden="true" />
+            <p>Memuat halaman…</p>
+          </div>
+        }
+      >
+        <Routes>
       <Route element={<PublicLayout />}>
         <Route index element={<HomePage />} />
         <Route path="produk" element={<ProductsPage />} />
@@ -92,6 +147,8 @@ export default function App() {
           <Route path="pengaturan" element={guard(P.SETTINGS_VIEW, <SettingsPage />)} />
         </Route>
       </Route>
-    </Routes>
+      </Routes>
+      </Suspense>
+    </BootstrapGate>
   );
 }

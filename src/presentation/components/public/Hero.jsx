@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { ArrowDown, Leaf, ShieldCheck, Wrench } from 'lucide-react';
 import Button from '../ui/Button.jsx';
 import RatingStars from '../ui/RatingStars.jsx';
@@ -69,7 +70,7 @@ export default function Hero() {
             <span className="hero-stage__dots" aria-hidden="true" />
             <img
               className="hero-stage__product"
-              src={hero.image}
+              src={assetUrl(hero.image)}
               alt={hero.imageCaption || 'Produk unggulan Air Hangat Indonesia'}
             />
 

@@ -136,15 +136,15 @@ export default function UsersPage() {
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleting) return;
     try {
-      authService.deleteUser(deleting.id);
+      await authService.deleteUser(deleting.id);
       toast(`Akun ${deleting.email} telah dihapus.`);
+      setDeleting(null);
     } catch (error) {
       toast(error.message || 'Gagal menghapus pengguna.', 'error');
     }
-    setDeleting(null);
   };
 
   const handleToggleStatus = async (target) => {

@@ -7,10 +7,10 @@ import ServicesShowcase from '../../components/public/ServicesShowcase.jsx';
 import TestimonialsSection from '../../components/public/TestimonialsSection.jsx';
 import JournalPreview from '../../components/public/JournalPreview.jsx';
 import CtaBanner from '../../components/public/CtaBanner.jsx';
-import { usePageTitle } from '../../hooks/usePageTitle.js';
+import { usePageSeo } from '../../hooks/usePageSeo.js';
 
 export default function HomePage() {
-  usePageTitle(null);
+  usePageSeo({ path: '/', jsonLd: [] });
 
   return (
     <>

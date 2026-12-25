@@ -16,7 +16,7 @@ import Accordion from '../../components/ui/Accordion.jsx';
 import WhatsAppIcon from '../../components/brand/WhatsAppIcon.jsx';
 import CtaBanner from '../../components/public/CtaBanner.jsx';
 import { useContent } from '../../hooks/useContent.js';
-import { usePageTitle } from '../../hooks/usePageTitle.js';
+import { usePageSeo } from '../../hooks/usePageSeo.js';
 import { serviceIconMap } from '../../utils/icons.js';
 import { waLink } from '../../utils/format.js';
 import { isContentVisible } from '../../../domain/content.js';
@@ -73,10 +73,31 @@ const FAQ_ITEMS = [
 ];
 
 export default function ServicesPage() {
-  usePageTitle('Layanan');
   const { state } = useContent();
   const { settings } = state;
   const services = state.services.filter((service) => isContentVisible(service));
+  usePageSeo({
+    title: 'Layanan',
+    description:
+      'Layanan konsultasi, survei lokasi, instalasi profesional, dan purna jual water heater, filter air, serta panel surya dari PT Air Hangat Indonesia.',
+    path: '/layanan',
+    jsonLd: [
+      {
+        '@type': 'Service',
+        serviceType: 'Instalasi & servis water heater',
+        provider: { '@id': `${settings?.seo?.siteUrl || ''}/#organization` },
+        areaServed: 'Indonesia',
+        hasOfferCatalog: {
+          '@type': 'OfferCatalog',
+          name: 'Layanan Air Hangat Indonesia',
+          itemListElement: services.map((service) => ({
+            '@type': 'Offer',
+            itemOffered: { '@type': 'Service', name: service.title, description: service.summary },
+          })),
+        },
+      },
+    ],
+  });
   const consultHref = waLink(
     settings.whatsapp,
     'Halo Admin Air Hangat Indonesia, saya ingin berkonsultasi tentang layanan water heater. Terima kasih.',

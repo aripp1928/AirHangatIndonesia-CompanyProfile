@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Clock } from 'lucide-react';
 import { formatDate } from '../../utils/format.js';
@@ -6,7 +7,7 @@ export default function ArticleCard({ article }) {
   return (
     <article className="article-card">
       <Link to={`/jurnal/${article.slug}`} className="article-card__media" aria-label={article.title}>
-        <img src={article.image} alt={article.title} loading="lazy" />
+        <img src={assetUrl(article.image)} alt={article.title} loading="lazy" />
         <span className="article-card__category">{article.category}</span>
       </Link>
       <div className="article-card__body">

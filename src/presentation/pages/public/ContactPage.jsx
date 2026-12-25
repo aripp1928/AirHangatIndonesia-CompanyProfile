@@ -14,7 +14,7 @@ import PageHero from '../../components/public/PageHero.jsx';
 import Button from '../../components/ui/Button.jsx';
 import WhatsAppIcon from '../../components/brand/WhatsAppIcon.jsx';
 import { useContent } from '../../hooks/useContent.js';
-import { usePageTitle } from '../../hooks/usePageTitle.js';
+import { usePageSeo } from '../../hooks/usePageSeo.js';
 import { useToast } from '../../hooks/useToast.js';
 import { telHref, waLink } from '../../utils/format.js';
 
@@ -55,15 +55,33 @@ function validate(form) {
 }
 
 export default function ContactPage() {
-  usePageTitle('Kontak');
   const { state, service } = useContent();
   const { settings } = state;
+  usePageSeo({
+    title: 'Kontak',
+    description: 'Hubungi PT Air Hangat Indonesia untuk konsultasi, penawaran produk, survei instalasi, servis, atau kerja sama proyek water heater dan energi surya.',
+    path: '/kontak',
+    jsonLd: [
+      {
+        '@type': 'ContactPage',
+        name: `Kontak ${settings.siteName || 'Air Hangat Indonesia'}`,
+        mainEntity: {
+          '@type': 'Organization',
+          name: settings.legalName || settings.siteName || 'PT Air Hangat Indonesia',
+          telephone: settings.phone,
+          email: settings.email,
+          address: { '@type': 'PostalAddress', streetAddress: settings.address, addressCountry: 'ID' },
+        },
+      },
+    ],
+  });
   const { toast } = useToast();
   const [searchParams] = useSearchParams();
   const productName = searchParams.get('produk') || '';
   const [form, setForm] = useState(() => makeInitialForm(productName));
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(null);
+  const [sending, setSending] = useState(false);
 
   const waHref = waLink(
     settings.whatsapp,
@@ -78,22 +96,26 @@ export default function ContactPage() {
     }
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (sending) return;
     const nextErrors = validate(form);
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors);
       toast('Periksa kembali data yang ditandai, ya.', 'error');
       return;
     }
+    setSending(true);
     try {
-      const saved = service.submitMessage(form);
+      const saved = await service.submitMessage(form);
       setSubmitted(saved);
       setForm(makeInitialForm(''));
       setErrors({});
       toast('Pesan Anda berhasil dikirim. Terima kasih telah menghubungi kami.');
     } catch (error) {
       toast(error.message || 'Pesan belum berhasil dikirim. Silakan coba lagi.', 'error');
+    } finally {
+      setSending(false);
     }
   };
 
@@ -278,8 +300,8 @@ export default function ContactPage() {
                       <ShieldCheck size={16} aria-hidden="true" />
                       Data Anda aman dan hanya digunakan untuk membalas pesan ini.
                     </p>
-                    <Button type="submit" variant="primary" size="lg" icon={Send}>
-                      Kirim pesan
+                    <Button type="submit" variant="primary" size="lg" icon={Send} disabled={sending}>
+                      {sending ? 'Mengirim…' : 'Kirim pesan'}
                     </Button>
                   </div>
                 </form>

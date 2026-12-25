@@ -2,7 +2,7 @@ import PageHero from '../../components/public/PageHero.jsx';
 import Button from '../../components/ui/Button.jsx';
 import WhatsAppIcon from '../../components/brand/WhatsAppIcon.jsx';
 import { useContent } from '../../hooks/useContent.js';
-import { usePageTitle } from '../../hooks/usePageTitle.js';
+import { usePageSeo } from '../../hooks/usePageSeo.js';
 import { waLink } from '../../utils/format.js';
 
 const DOCUMENTS = {
@@ -97,7 +97,12 @@ export default function LegalPage({ type = 'privacy' }) {
   const doc = DOCUMENTS[type] ?? DOCUMENTS.privacy;
   const { state } = useContent();
   const { settings } = state;
-  usePageTitle(type === 'privacy' ? 'Kebijakan Privasi' : 'Syarat & Ketentuan');
+  usePageSeo({
+    title: type === 'privacy' ? 'Kebijakan Privasi' : 'Syarat & Ketentuan',
+    description: doc.description,
+    path: type === 'privacy' ? '/kebijakan-privasi' : '/syarat-ketentuan',
+    jsonLd: [{ '@type': 'WebPage', name: type === 'privacy' ? 'Kebijakan Privasi' : 'Syarat & Ketentuan' }],
+  });
 
   return (
     <div className="legal-page">

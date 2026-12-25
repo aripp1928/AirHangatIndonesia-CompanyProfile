@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { useMemo, useState } from 'react';
 import { LayoutGrid, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import PageHeader from '../../components/admin/PageHeader.jsx';
@@ -82,7 +83,7 @@ export default function CategoriesPage() {
 
   const closeDrawer = () => setDrawerOpen(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
     if (!form.name.trim()) nextErrors.name = 'Nama kategori wajib diisi.';
@@ -92,7 +93,7 @@ export default function CategoriesPage() {
       return;
     }
     try {
-      service.upsertCategory({
+      await service.upsertCategory({
         ...form,
         id: editing?.id,
         slug: editing?.slug,
@@ -107,15 +108,15 @@ export default function CategoriesPage() {
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleting) return;
     try {
-      service.deleteCategory(deleting.id);
+      await service.deleteCategory(deleting.id);
       toast(`Kategori "${deleting.name}" telah dihapus.`);
+      setDeleting(null);
     } catch (error) {
       toast(error.message || 'Gagal menghapus kategori.', 'error');
     }
-    setDeleting(null);
   };
 
   const deletingCount = deleting ? countFor(deleting.slug) : 0;
@@ -164,7 +165,7 @@ export default function CategoriesPage() {
             {filtered.map((category) => (
               <article key={category.id} className={`category-admin-card tone-${category.tone}`}>
                 <div className="category-admin-card__media">
-                  <img src={category.image} alt="" loading="lazy" />
+                  <img src={assetUrl(category.image)} alt="" loading="lazy" />
                   {category.featured !== false ? (
                     <span className="category-admin-card__flag">Tampil di beranda</span>
                   ) : (

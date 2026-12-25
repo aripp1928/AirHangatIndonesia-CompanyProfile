@@ -6,6 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:pages": "vite build && node --env-file-if-exists=.env scripts/prepare-pages.mjs",
+    "prepare:pages": "node --env-file-if-exists=.env scripts/prepare-pages.mjs",
+    "seed": "node --env-file-if-exists=.env scripts/seed-supabase.mjs",
+    "seed:dry": "node --env-file-if-exists=.env scripts/seed-supabase.mjs --dry-run",
     "lint": "eslint .",
     "preview": "vite preview"
   },
@@ -13,6 +17,7 @@
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@fontsource/instrument-serif": "^5.3.1",
+    "@supabase/supabase-js": "^2.121.0",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

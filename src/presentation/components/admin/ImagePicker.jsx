@@ -1,14 +1,15 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { useRef, useState } from 'react';
 import { Check, ImageOff, Images, Upload } from 'lucide-react';
 import Drawer from './Drawer.jsx';
 import Field from './Field.jsx';
 import { useToast } from '../../hooks/useToast.js';
 import { useContent } from '../../hooks/useContent.js';
-import { fileToCompressedDataUrl, imageLibrary } from '../../utils/image.js';
+import { imageLibrary } from '../../utils/image.js';
 
 /**
  * Image picker with three sources: direct URL, curated asset gallery, and
- * client-side compressed upload (stored as data URL in the CMS state).
+ * upload to storage (Supabase Storage bucket `media` or data URL in demo mode).
  */
 export default function ImagePicker({
   id = 'image-picker',
@@ -42,24 +43,12 @@ export default function ImagePicker({
     if (!file) return;
     setBusy(true);
     try {
-      const dataUrl = await fileToCompressedDataUrl(file);
-      try {
-        service.upsertMedia({
-          name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || label,
-          url: dataUrl,
-          alt: label,
-          category: 'Unggahan',
-          source: 'upload',
-        });
-      } catch (libraryError) {
-        toast(
-          libraryError.message
-            ? `Gambar tetap dapat dipakai di formulir ini, tetapi belum masuk library: ${libraryError.message}`
-            : 'Gambar tetap dapat dipakai di formulir ini, tetapi belum masuk media library.',
-          'error',
-        );
-      }
-      onChange(dataUrl);
+      const asset = await service.uploadMedia(file, {
+        name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || label,
+        alt: label,
+        category: 'Unggahan',
+      });
+      onChange(asset.url);
       toast('Gambar berhasil diunggah, dikompres, dan ditambahkan ke media library.');
     } catch (error) {
       toast(error.message || 'Gagal mengunggah gambar.', 'error');
@@ -78,7 +67,7 @@ export default function ImagePicker({
       <div className="image-picker">
         <div className={`image-picker__preview image-picker__preview--${aspect}`}>
           {value ? (
-            <img src={value} alt="Pratinjau gambar" />
+            <img src={assetUrl(value)} alt="Pratinjau gambar" />
           ) : (
             <span className="image-picker__empty">
               <ImageOff size={24} aria-hidden="true" />
@@ -165,7 +154,7 @@ export default function ImagePicker({
                       }}
                     >
                       <span className="gallery-picker__thumb">
-                        <img src={item.src} alt={item.label} loading="lazy" />
+                        <img src={assetUrl(item.src)} alt={item.label} loading="lazy" />
                         {active ? (
                           <span className="gallery-picker__check" aria-hidden="true">
                             <Check size={15} />

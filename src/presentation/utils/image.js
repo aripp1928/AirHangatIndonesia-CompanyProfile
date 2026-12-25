@@ -1,4 +1,4 @@
-export const imageLibrary = [
+﻿export const imageLibrary = [
   {
     label: 'Produk (latar transparan)',
     images: [
@@ -49,45 +49,4 @@ export const imageLibrary = [
   },
 ];
 
-/** Convert an uploaded image into a compressed data URL using a canvas. */
-export function fileToCompressedDataUrl(file, maxSize = 1100) {
-  return new Promise((resolve, reject) => {
-    if (!file || !file.type.startsWith('image/')) {
-      reject(new Error('File harus berupa gambar (JPG, PNG, atau WebP).'));
-      return;
-    }
-    if (file.size > 8 * 1024 * 1024) {
-      reject(new Error('Ukuran gambar maksimal 8 MB.'));
-      return;
-    }
-
-    const objectUrl = URL.createObjectURL(file);
-    const image = new Image();
-
-    image.onload = () => {
-      try {
-        const ratio = Math.min(1, maxSize / Math.max(image.width, image.height));
-        const width = Math.max(1, Math.round(image.width * ratio));
-        const height = Math.max(1, Math.round(image.height * ratio));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(image, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/webp', 0.8);
-        resolve(dataUrl);
-      } catch {
-        reject(new Error('Gagal memproses gambar. Coba gambar lain.'));
-      } finally {
-        URL.revokeObjectURL(objectUrl);
-      }
-    };
-
-    image.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(new Error('Gambar tidak dapat dibaca.'));
-    };
-
-    image.src = objectUrl;
-  });
-}
+export { fileToCompressedDataUrl } from '../../infrastructure/imageCompression.js';

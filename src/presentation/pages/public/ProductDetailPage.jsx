@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -17,7 +18,7 @@ import WhatsAppIcon from '../../components/brand/WhatsAppIcon.jsx';
 import CtaBanner from '../../components/public/CtaBanner.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
 import { useContent } from '../../hooks/useContent.js';
-import { usePageTitle } from '../../hooks/usePageTitle.js';
+import { usePageSeo, absoluteAssetUrl, resolveSiteUrl } from '../../hooks/usePageSeo.js';
 import { paragraphs, productInquiryText, waLink } from '../../utils/format.js';
 import {
   formatSold,
@@ -64,7 +65,53 @@ export default function ProductDetailPage() {
     (item) => item.slug === slug && isContentVisible(item),
   );
 
-  usePageTitle(product ? product.name : 'Produk tidak ditemukan');
+  const numericPrice = Number(String(product?.price ?? '').replace(/[^\d]/g, ''));
+  const siteUrl = resolveSiteUrl(state.settings);
+  const seoJsonLd = product
+    ? [
+        {
+          '@type': 'Product',
+          name: product.name,
+          sku: product.id,
+          brand: { '@type': 'Brand', name: product.brand || 'Air Hangat Indonesia' },
+          category: product.category || undefined,
+          description: product.excerpt || undefined,
+          image: [absoluteAssetUrl(product.image, state.settings)].filter(Boolean),
+          offers: {
+            '@type': 'Offer',
+            url: `${siteUrl}/produk/${product.slug}`,
+            priceCurrency: 'IDR',
+            price: Number.isFinite(numericPrice) && numericPrice > 0 ? String(numericPrice) : undefined,
+            availability: 'https://schema.org/InStock',
+            seller: { '@id': `${siteUrl}/#organization` },
+          },
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${siteUrl}/` },
+            { '@type': 'ListItem', position: 2, name: 'Produk', item: `${siteUrl}/produk` },
+            {
+              '@type': 'ListItem',
+              position: 3,
+              name: product.category || 'Produk',
+              item: `${siteUrl}/produk?kategori=${product.categorySlug}`,
+            },
+            { '@type': 'ListItem', position: 4, name: product.name },
+          ],
+        },
+      ]
+    : [];
+
+  usePageSeo({
+    title: product ? product.name : 'Produk tidak ditemukan',
+    description: product?.excerpt ?? '',
+    image: product?.image ?? '',
+    type: product ? 'product' : 'website',
+    path: product ? `/produk/${product.slug}` : undefined,
+    noindex: !product,
+    jsonLd: seoJsonLd,
+  });
 
   if (!product) return <NotFoundPage />;
 
@@ -109,7 +156,7 @@ export default function ProductDetailPage() {
                 <BadgeCheck size={16} aria-hidden="true" />
                 Produk original
               </span>
-              <img src={product.image} alt={product.name} />
+              <img src={assetUrl(product.image)} alt={product.name} />
               <span className="product-gallery__brand">{product.brand}</span>
             </div>
 
@@ -231,7 +278,7 @@ export default function ProductDetailPage() {
                 <div className="install-examples__grid">
                   {installExamples.map((example) => (
                     <figure className="install-example" key={example.src}>
-                      <img src={example.src} alt={example.caption} loading="lazy" />
+                      <img src={assetUrl(example.src)} alt={example.caption} loading="lazy" />
                       <figcaption>{example.caption}</figcaption>
                     </figure>
                   ))}

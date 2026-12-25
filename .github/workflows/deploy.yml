@@ -17,6 +17,13 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Subpath repo GitHub Pages. Ganti ke `/` bila memakai custom domain.
+      VITE_BASE_PATH: /AirHangatIndonesia-CompanyProfile/
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      # Opsional; bila kosong memakai settings.seo.siteUrl dari Supabase/seed.
+      VITE_SEO_SITE_URL: ${{ vars.VITE_SEO_SITE_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,7 +40,7 @@ jobs:
       - name: Build situs
         run: npm run build
 
-      - name: Siapkan rute SPA untuk Pages
+      - name: Siapkan rute SPA, SEO statis, sitemap & robots
         run: node scripts/prepare-pages.mjs
 
       - name: Konfigurasi Pages

@@ -78,7 +78,7 @@ export default function ServicesPage() {
 
   const closeDrawer = () => setDrawerOpen(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
     if (!form.title.trim()) nextErrors.title = 'Nama layanan wajib diisi.';
@@ -91,7 +91,7 @@ export default function ServicesPage() {
       return;
     }
     try {
-      service.upsertService({
+      await service.upsertService({
         ...form,
         id: editing?.id,
         title: form.title.trim(),
@@ -111,15 +111,15 @@ export default function ServicesPage() {
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleting) return;
     try {
-      service.deleteService(deleting.id);
+      await service.deleteService(deleting.id);
       toast(`Layanan "${deleting.title}" telah dihapus.`);
+      setDeleting(null);
     } catch (error) {
       toast(error.message || 'Gagal menghapus layanan.', 'error');
     }
-    setDeleting(null);
   };
 
   return (

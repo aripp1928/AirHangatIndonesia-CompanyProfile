@@ -9,17 +9,22 @@ import '@fontsource/instrument-serif/400-italic.css';
 
 import './styles/index.css';
 import App from './App.jsx';
+import AppErrorBoundary from './presentation/components/ui/AppErrorBoundary.jsx';
 import AuthProvider from './presentation/providers/AuthProvider.jsx';
 import ContentProvider from './presentation/providers/ContentProvider.jsx';
 import ToastProvider from './presentation/providers/ToastProvider.jsx';
 
+const basename = import.meta.env.BASE_URL.replace(/\/+$/, '') || undefined;
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={basename}>
       <AuthProvider>
         <ContentProvider>
           <ToastProvider>
-            <App />
+            <AppErrorBoundary>
+              <App />
+            </AppErrorBoundary>
           </ToastProvider>
         </ContentProvider>
       </AuthProvider>

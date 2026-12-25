@@ -3,6 +3,7 @@ import { THEMES } from '../domain/content.js';
 import { seedContent } from './seedContent.js';
 
 const STORAGE_KEY = 'ahi-cms-content-v1';
+const ACTIVITY_LIMIT = 500;
 
 const cloneSeed = () => JSON.parse(JSON.stringify(seedContent));
 
@@ -77,9 +78,6 @@ function hydrate(saved) {
   }
 
   if (shouldMigrate) {
-    // v5: reference-site catalog import. Drop saved demo products that now
-    // exist in the imported catalog (same slug or normalized name) so the
-    // imported record wins and nothing is duplicated.
     const seedProducts = base.products ?? [];
     const seedIds = new Set(seedProducts.map((p) => p.id));
     const seedSlugs = new Set(seedProducts.map((p) => p.slug));
@@ -112,8 +110,6 @@ function hydrate(saved) {
           !isDuplicateOfSeed(product)),
     );
 
-    // v4: Daalderop Electric 15L gets the dedicated isolated product photo
-    // so the horizontal tank reads clearly instead of the washed-out generic.
     collections.products = collections.products.map((product) =>
       product.slug === 'daalderop-electric-15l'
         ? { ...product, image: '/images/catalog/daalderop-electric-15l.webp' }
@@ -134,6 +130,7 @@ function hydrate(saved) {
       ...base.settings,
       ...(saved.settings ?? {}),
       theme: THEMES[saved.settings?.theme] ? saved.settings.theme : base.settings.theme,
+      seo: { ...base.settings.seo, ...(saved.settings?.seo ?? {}) },
       socials: { ...base.settings.socials, ...(saved.settings?.socials ?? {}) },
       marketplaces: saved.settings?.marketplaces ?? base.settings.marketplaces,
     },
@@ -157,10 +154,12 @@ function hydrate(saved) {
 }
 
 /**
- * LocalStorage adapter for the ContentRepository port.
- * Keeps the demo CMS fully functional without a backend.
+ * LocalStorage adapter untuk mode demo lokal (tanpa Supabase).
+ * Antarmukanya sama dengan SupabaseContentRepository (async, granular).
+ * Tidak untuk produksi — data hanya hidup di browser pengunjung.
  */
 export class LocalStorageContentRepository extends ContentRepository {
+  isDemo = true;
   #storageKey;
 
   constructor(storageKey = STORAGE_KEY) {
@@ -168,7 +167,7 @@ export class LocalStorageContentRepository extends ContentRepository {
     this.#storageKey = storageKey;
   }
 
-  load() {
+  #readState() {
     try {
       const raw = window.localStorage.getItem(this.#storageKey);
       if (!raw) return cloneSeed();
@@ -178,7 +177,7 @@ export class LocalStorageContentRepository extends ContentRepository {
     }
   }
 
-  save(state) {
+  #writeState(state) {
     try {
       window.localStorage.setItem(this.#storageKey, JSON.stringify(state));
     } catch (error) {
@@ -192,7 +191,64 @@ export class LocalStorageContentRepository extends ContentRepository {
     }
   }
 
-  reset() {
+  async load() {
+    return this.#readState();
+  }
+
+  async insertEntity(collection, entity) {
+    const state = this.#readState();
+    const items = state[collection] ?? [];
+    state[collection] = [entity, ...items];
+    this.#writeState(state);
+    return entity;
+  }
+
+  async updateEntity(collection, id, patch) {
+    const state = this.#readState();
+    const items = state[collection] ?? [];
+    const existing = items.find((item) => item.id === id);
+    if (!existing) throw new Error('Data tidak ditemukan.');
+    const updated = { ...existing, ...patch };
+    state[collection] = items.map((item) => (item.id === id ? updated : item));
+    this.#writeState(state);
+    return updated;
+  }
+
+  async deleteEntity(collection, id) {
+    const state = this.#readState();
+    state[collection] = (state[collection] ?? []).filter((item) => item.id !== id);
+    if (collection === 'articles') {
+      state.comments = (state.comments ?? []).filter((comment) => comment.articleId !== id);
+    }
+    this.#writeState(state);
+  }
+
+  async updateSettings(settings) {
+    const state = this.#readState();
+    state.settings = settings;
+    this.#writeState(state);
+  }
+
+  async updatePage(pageId, content) {
+    const state = this.#readState();
+    state[pageId] = content;
+    this.#writeState(state);
+  }
+
+  async markAllMessagesRead() {
+    const state = this.#readState();
+    state.messages = (state.messages ?? []).map((message) => ({ ...message, read: true }));
+    this.#writeState(state);
+  }
+
+  async appendActivity(entry) {
+    const state = this.#readState();
+    state.activityLog = [entry, ...(state.activityLog ?? [])].slice(0, ACTIVITY_LIMIT);
+    this.#writeState(state);
+    return entry;
+  }
+
+  async reset() {
     try {
       window.localStorage.removeItem(this.#storageKey);
     } catch {

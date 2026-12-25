@@ -1,9 +1,9 @@
 import { ArrowLeft, Compass, Home } from 'lucide-react';
 import Button from '../../components/ui/Button.jsx';
-import { usePageTitle } from '../../hooks/usePageTitle.js';
+import { usePageSeo } from '../../hooks/usePageSeo.js';
 
 export default function NotFoundPage() {
-  usePageTitle('Halaman tidak ditemukan');
+  usePageSeo({ title: 'Halaman tidak ditemukan', noindex: true, jsonLd: [] });
 
   return (
     <section className="not-found">

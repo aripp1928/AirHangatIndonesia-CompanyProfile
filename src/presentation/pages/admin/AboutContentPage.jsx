@@ -54,14 +54,14 @@ export default function AboutContentPage() {
     toast('Perubahan yang belum disimpan dibatalkan.', 'info');
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     if (!form.title.trim() || !form.intro.trim()) {
       toast('Judul dan pengantar Tentang Kami wajib diisi.', 'error');
       return;
     }
     try {
-      service.updateAbout({
+      await service.updateAbout({
         ...form,
         missions: form.missions.map((mission) => mission.trim()).filter(Boolean),
         values: form.values.filter((value) => value.title.trim() && value.text.trim()),

@@ -1,10 +1,11 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { ArrowUpRight, Quote, Target } from 'lucide-react';
 import PageHero from '../../components/public/PageHero.jsx';
 import Button from '../../components/ui/Button.jsx';
 import WhatsAppIcon from '../../components/brand/WhatsAppIcon.jsx';
 import CtaBanner from '../../components/public/CtaBanner.jsx';
 import { useContent } from '../../hooks/useContent.js';
-import { usePageTitle } from '../../hooks/usePageTitle.js';
+import { usePageSeo } from '../../hooks/usePageSeo.js';
 import { paragraphs, waLink } from '../../utils/format.js';
 import { valueIconMap } from '../../utils/icons.js';
 
@@ -30,9 +31,15 @@ const GALLERY = [
 ];
 
 export default function AboutPage() {
-  usePageTitle('Tentang Kami');
   const { state } = useContent();
   const { about, settings } = state;
+  usePageSeo({
+    title: 'Tentang Kami',
+    description: about.intro || settings.description,
+    image: '/images/about/install-solahart.webp',
+    path: '/tentang-kami',
+    jsonLd: [{ '@type': 'AboutPage', name: `Tentang ${settings.siteName || 'Air Hangat Indonesia'}` }],
+  });
   const waHref = waLink(
     settings.whatsapp,
     'Halo Admin Air Hangat Indonesia, saya ingin mengenal AHI lebih lanjut dan berkonsultasi. Terima kasih.',
@@ -67,10 +74,10 @@ export default function AboutPage() {
           <div className="about-story__grid">
             <div className="about-story__visual" data-reveal>
               <div className="about-story__main">
-                <img src={about.imageMain} alt="Pemasangan solar water heater oleh tim AHI" loading="lazy" />
+                <img src={assetUrl(about.imageMain)} alt="Pemasangan solar water heater oleh tim AHI" loading="lazy" />
               </div>
               <div className="about-story__secondary">
-                <img src={about.imageSecondary} alt="Instalasi water heater di atap rumah" loading="lazy" />
+                <img src={assetUrl(about.imageSecondary)} alt="Instalasi water heater di atap rumah" loading="lazy" />
               </div>
               <div className="about-story__note">
                 <span className="pulse-dot" aria-hidden="true" />
@@ -210,7 +217,7 @@ export default function AboutPage() {
                 data-reveal
                 style={{ '--delay': `${index * 80}ms` }}
               >
-                <img src={item.image} alt={item.title} loading="lazy" />
+                <img src={assetUrl(item.image)} alt={item.title} loading="lazy" />
                 <figcaption>
                   <span>{item.tag}</span>
                   <div>

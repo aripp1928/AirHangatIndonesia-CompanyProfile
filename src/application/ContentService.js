@@ -12,6 +12,24 @@ const P = PERMISSIONS;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ACTIVITY_LIMIT = 500;
 
+const EMPTY_STATE = {
+  loading: true,
+  error: null,
+  settings: null,
+  hero: null,
+  about: null,
+  categories: [],
+  brands: [],
+  products: [],
+  services: [],
+  testimonials: [],
+  articles: [],
+  comments: [],
+  messages: [],
+  mediaAssets: [],
+  activityLog: [],
+};
+
 const COLLECTION_META = {
   products: {
     label: 'Produk',
@@ -68,21 +86,26 @@ const COLLECTION_META = {
 };
 
 /**
- * Application service — orchestrates all CMS use cases.
- * Every mutating method enforces RBAC here, so permission checks cannot be
- * bypassed by hiding buttons in the UI. The actor is injected by the
- * composition root (container) to keep this layer framework-agnostic.
+ * Application service — mengatur seluruh use case CMS.
+ * Setiap operasi mutasi memeriksa RBAC di sini, lalu adapter Supabase
+ * menegakkannya kembali lewat RLS/Edge Function di server.
  */
 export class ContentService {
   #repository;
-  #state;
+  #state = { ...EMPTY_STATE };
   #listeners = new Set();
   #getActor;
+  #mediaStorage;
+  #loadToken = 0;
 
-  constructor(repository, { getActor } = {}) {
+  constructor(repository, { getActor, mediaStorage } = {}) {
     this.#repository = repository;
-    this.#state = repository.load();
     this.#getActor = typeof getActor === 'function' ? getActor : () => null;
+    this.#mediaStorage = mediaStorage ?? null;
+  }
+
+  get isDemo() {
+    return Boolean(this.#repository?.isDemo);
   }
 
   getSnapshot = () => this.#state;
@@ -112,10 +135,56 @@ export class ContentService {
     return actor;
   }
 
-  #appendActivity(state, activity) {
+  #normalizeLoaded(raw) {
+    const data = raw && typeof raw === 'object' ? raw : {};
+    const list = (key) => (Array.isArray(data[key]) ? data[key] : []);
+    return {
+      loading: false,
+      error: null,
+      settings: data.settings && typeof data.settings === 'object' ? data.settings : {},
+      hero: data.hero && typeof data.hero === 'object' ? data.hero : {},
+      about: data.about && typeof data.about === 'object' ? data.about : {},
+      categories: list('categories'),
+      brands: list('brands'),
+      products: list('products'),
+      services: list('services'),
+      testimonials: list('testimonials'),
+      articles: list('articles'),
+      comments: list('comments'),
+      messages: list('messages'),
+      mediaAssets: list('mediaAssets'),
+      activityLog: list('activityLog'),
+    };
+  }
+
+  /**
+   * Muat ulang seluruh konten sesuai viewer saat ini (anon → hanya konten
+   * tayang; staf CMS → seluruh status). Dipanggil ContentProvider setiap sesi
+   * login/logout berubah.
+   */
+  load = async () => {
+    const token = ++this.#loadToken;
+    this.#state = { ...this.#state, loading: true, error: null };
+    this.#emit();
+    try {
+      const raw = await this.#repository.load(this.#actor());
+      if (token !== this.#loadToken) return;
+      this.#state = this.#normalizeLoaded(raw);
+    } catch (error) {
+      if (token !== this.#loadToken) return;
+      this.#state = {
+        ...this.#state,
+        loading: false,
+        error: error?.message || 'Gagal memuat konten situs. Periksa koneksi Anda lalu coba lagi.',
+      };
+    }
+    this.#emit();
+  };
+
+  #buildActivity(activity) {
     const actor = this.#actor();
-    const entry = {
-      id: createId('act'),
+    return {
+      id: activity.id ?? createId('act'),
       actorId: activity.actorId ?? actor?.id ?? null,
       actorName: activity.actorName ?? actor?.name ?? 'Pengunjung',
       actorEmail: activity.actorEmail ?? actor?.email ?? '',
@@ -127,16 +196,29 @@ export class ContentService {
       details: activity.details ?? '',
       createdAt: activity.createdAt ?? new Date().toISOString(),
     };
-    return [entry, ...(state.activityLog ?? [])].slice(0, ACTIVITY_LIMIT);
   }
 
-  #commit(nextState, activity) {
-    const next = activity
-      ? { ...nextState, activityLog: this.#appendActivity(nextState, activity) }
-      : nextState;
-    // Persist first; if storage fails, state stays consistent.
-    this.#repository.save(next);
-    this.#state = next;
+  async #recordActivityState(activity) {
+    const entry = this.#buildActivity(activity);
+    let saved = entry;
+    try {
+      const result = await this.#repository.appendActivity(entry);
+      if (result) saved = result;
+    } catch (error) {
+      // Audit log tidak boleh menggagalkan aksi utama yang sudah tersimpan.
+      console.warn('Log aktivitas gagal disimpan:', error?.message ?? error);
+    }
+    this.#state = {
+      ...this.#state,
+      activityLog: [saved, ...(this.#state.activityLog ?? [])].slice(0, ACTIVITY_LIMIT),
+    };
+    return saved;
+  }
+
+  /** Record an external activity entry (used by the auth service). */
+  async recordActivity(entry) {
+    if (!entry?.action) return;
+    await this.#recordActivityState(entry);
     this.#emit();
   }
 
@@ -213,7 +295,7 @@ export class ContentService {
     };
   }
 
-  #upsert(collection, entity, idPrefix) {
+  async #upsert(collection, entity, idPrefix) {
     const meta = COLLECTION_META[collection];
     const items = this.#state[collection] ?? [];
     const existing = entity.id ? items.find((item) => item.id === entity.id) ?? null : null;
@@ -248,6 +330,10 @@ export class ContentService {
     prepared.updatedBy = actor.id;
     prepared.updatedByName = actor.name;
     if (!existing && !prepared.createdAt) prepared.createdAt = now;
+    if (!existing && !prepared.createdBy && collection !== 'mediaAssets') {
+      prepared.createdBy = actor.id;
+      prepared.createdByName = actor.name;
+    }
     if (meta.status) prepared = this.#normalizeStatus(meta, prepared, existing, actor);
 
     const saved = {
@@ -255,9 +341,18 @@ export class ContentService {
       id: existing?.id ?? prepared.id ?? createId(idPrefix),
       updatedAt: now,
     };
+
+    if (existing) {
+      await this.#repository.updateEntity(collection, existing.id, saved);
+    } else {
+      await this.#repository.insertEntity(collection, saved);
+    }
+
     const nextItems = existing
       ? items.map((item) => (item.id === saved.id ? { ...item, ...saved } : item))
       : [saved, ...items];
+
+    this.#state = { ...this.#state, [collection]: nextItems };
 
     const statusNote = meta.status
       ? ` Status: ${existing?.status ?? 'baru'} → ${saved.status}.`
@@ -266,8 +361,7 @@ export class ContentService {
       saved.submittedForReview && saved.status === CONTENT_STATUS.DRAFT
         ? ' Menunggu peninjauan Admin.'
         : '';
-    this.#commit(
-      { ...this.#state, [collection]: nextItems },
+    await this.#recordActivityState(
       this.#activity(
         `${collection}.${existing ? 'updated' : 'created'}`,
         `${meta.label} "${saved[meta.labelField] ?? saved.id}" ${existing ? 'diperbarui' : 'dibuat'}.${statusNote}${reviewNote}`,
@@ -275,10 +369,11 @@ export class ContentService {
         saved,
       ),
     );
+    this.#emit();
     return saved;
   }
 
-  #remove(collection, id) {
+  async #remove(collection, id) {
     const meta = COLLECTION_META[collection];
     const actor = this.#require(
       meta.delete,
@@ -289,6 +384,12 @@ export class ContentService {
     if (!existing) throw new Error(`${meta.label} tidak ditemukan.`);
     this.#assertCanManageOwned(meta, existing, actor);
 
+    if (collection === 'articles' && actor.role === ROLES.EDITOR && isContentVisible(existing)) {
+      throw new Error('Artikel yang sudah tayang atau terjadwal hanya dapat dihapus oleh Admin.');
+    }
+
+    await this.#repository.deleteEntity(collection, id);
+
     const nextState = {
       ...this.#state,
       [collection]: items.filter((item) => item.id !== id),
@@ -298,8 +399,8 @@ export class ContentService {
         (comment) => comment.articleId !== id,
       );
     }
-    this.#commit(
-      nextState,
+    this.#state = nextState;
+    await this.#recordActivityState(
       this.#activity(
         `${collection}.deleted`,
         `${meta.label} "${existing[meta.labelField] ?? existing.id}" dihapus permanen.`,
@@ -307,61 +408,66 @@ export class ContentService {
         existing,
       ),
     );
-  }
-
-  /** Record an external activity entry (used by the auth service). */
-  recordActivity(entry) {
-    if (!entry?.action) return;
-    this.#commit({ ...this.#state }, entry);
+    this.#emit();
   }
 
   // ── Site content ────────────────────────────────────────────────
-  updateSettings(patch) {
+  async updateSettings(patch) {
     this.#require(P.SETTINGS_EDIT, 'Hanya Super Admin yang dapat mengubah pengaturan inti situs.');
-    const settings = { ...this.#state.settings, ...patch };
-    this.#commit(
-      { ...this.#state, settings },
-      {
-        action: 'settings.updated',
-        details: `Pengaturan situs diperbarui (${Object.keys(patch).join(', ')}).`,
-        entityType: 'settings',
-        entityId: 'settings',
-        entityLabel: settings.siteName ?? 'Pengaturan situs',
-      },
-    );
+    const current = this.#state.settings ?? {};
+    const settings = {
+      ...current,
+      ...patch,
+      socials: patch.socials ? { ...(current.socials ?? {}), ...patch.socials } : (current.socials ?? {}),
+      seo: patch.seo ? { ...(current.seo ?? {}), ...patch.seo } : (current.seo ?? {}),
+    };
+    const saved = await this.#repository.updateSettings(settings);
+    this.#state = { ...this.#state, settings: saved ?? settings };
+    await this.#recordActivityState({
+      action: 'settings.updated',
+      details: `Pengaturan situs diperbarui (${Object.keys(patch).join(', ')}).`,
+      entityType: 'settings',
+      entityId: 'settings',
+      entityLabel: settings.siteName ?? 'Pengaturan situs',
+    });
+    this.#emit();
+    return this.#state.settings;
   }
 
-  updateHero(patch) {
-    const actor = this.#require(P.PAGES_EDIT, 'Anda tidak memiliki izin mengedit halaman beranda.');
-    void actor;
-    this.#commit(
-      { ...this.#state, hero: { ...this.#state.hero, ...patch } },
-      {
-        action: 'pages.home_updated',
-        details: 'Konten hero & beranda diperbarui.',
-        entityType: 'pages',
-        entityId: 'hero',
-        entityLabel: 'Hero & Beranda',
-      },
-    );
+  async updateHero(patch) {
+    this.#require(P.PAGES_EDIT, 'Anda tidak memiliki izin mengedit halaman beranda.');
+    const hero = { ...(this.#state.hero ?? {}), ...patch };
+    await this.#repository.updatePage('hero', hero);
+    this.#state = { ...this.#state, hero };
+    await this.#recordActivityState({
+      action: 'pages.home_updated',
+      details: 'Konten hero & beranda diperbarui.',
+      entityType: 'pages',
+      entityId: 'hero',
+      entityLabel: 'Hero & Beranda',
+    });
+    this.#emit();
+    return hero;
   }
 
-  updateAbout(patch) {
+  async updateAbout(patch) {
     this.#require(P.PAGES_EDIT, 'Anda tidak memiliki izin mengedit halaman Tentang Kami.');
-    this.#commit(
-      { ...this.#state, about: { ...this.#state.about, ...patch } },
-      {
-        action: 'pages.about_updated',
-        details: 'Konten halaman Tentang Kami diperbarui.',
-        entityType: 'pages',
-        entityId: 'about',
-        entityLabel: 'Tentang Kami',
-      },
-    );
+    const about = { ...(this.#state.about ?? {}), ...patch };
+    await this.#repository.updatePage('about', about);
+    this.#state = { ...this.#state, about };
+    await this.#recordActivityState({
+      action: 'pages.about_updated',
+      details: 'Konten halaman Tentang Kami diperbarui.',
+      entityType: 'pages',
+      entityId: 'about',
+      entityLabel: 'Tentang Kami',
+    });
+    this.#emit();
+    return about;
   }
 
   // ── Catalog ─────────────────────────────────────────────────────
-  upsertProduct(product) {
+  async upsertProduct(product) {
     const slug = this.#uniqueSlug('products', product.slug || product.name, product.id);
     return this.#upsert(
       'products',
@@ -378,16 +484,16 @@ export class ContentService {
     );
   }
 
-  deleteProduct(id) {
-    this.#remove('products', id);
+  async deleteProduct(id) {
+    await this.#remove('products', id);
   }
 
-  upsertCategory(category) {
+  async upsertCategory(category) {
     const slug = this.#uniqueSlug('categories', category.slug || category.name, category.id);
     return this.#upsert('categories', { tone: 'sun', featured: true, ...category, slug }, 'cat');
   }
 
-  deleteCategory(id) {
+  async deleteCategory(id) {
     const existing = (this.#state.categories ?? []).find((item) => item.id === id);
     if (existing) {
       const usedBy = (this.#state.products ?? []).filter(
@@ -399,11 +505,11 @@ export class ContentService {
         );
       }
     }
-    this.#remove('categories', id);
+    await this.#remove('categories', id);
   }
 
   // ── Services & social proof ────────────────────────────────────
-  upsertService(service) {
+  async upsertService(service) {
     return this.#upsert(
       'services',
       { status: 'draft', icon: 'sparkles', ...service },
@@ -411,11 +517,11 @@ export class ContentService {
     );
   }
 
-  deleteService(id) {
-    this.#remove('services', id);
+  async deleteService(id) {
+    await this.#remove('services', id);
   }
 
-  upsertTestimonial(testimonial) {
+  async upsertTestimonial(testimonial) {
     return this.#upsert(
       'testimonials',
       { status: 'draft', rating: 5, tone: 'sun', ...testimonial },
@@ -423,12 +529,12 @@ export class ContentService {
     );
   }
 
-  deleteTestimonial(id) {
-    this.#remove('testimonials', id);
+  async deleteTestimonial(id) {
+    await this.#remove('testimonials', id);
   }
 
   // ── Journal ─────────────────────────────────────────────────────
-  upsertArticle(article) {
+  async upsertArticle(article) {
     const slug = this.#uniqueSlug('articles', article.slug || article.title, article.id);
     const normalized = {
       status: 'draft',
@@ -443,12 +549,12 @@ export class ContentService {
     return this.#upsert('articles', normalized, 'art');
   }
 
-  deleteArticle(id) {
-    this.#remove('articles', id);
+  async deleteArticle(id) {
+    await this.#remove('articles', id);
   }
 
   // ── Comments ────────────────────────────────────────────────────
-  submitComment(payload) {
+  async submitComment(payload) {
     const article = (this.#state.articles ?? []).find(
       (item) => item.id === payload.articleId || item.slug === payload.articleSlug,
     );
@@ -473,64 +579,68 @@ export class ContentService {
       status: 'pending',
       createdAt: new Date().toISOString(),
     };
+    await this.#repository.insertEntity('comments', comment);
+    this.#state = { ...this.#state, comments: [comment, ...(this.#state.comments ?? [])] };
+
     const actor = this.#actor();
-    this.#commit(
-      { ...this.#state, comments: [comment, ...(this.#state.comments ?? [])] },
-      {
-        actorId: actor?.id ?? null,
-        actorName: actor?.name ?? authorName,
-        actorEmail: actor?.email ?? authorEmail,
-        role: actor?.role ?? 'guest',
-        action: 'comments.submitted',
-        details: `Komentar baru pada "${article.title}" menunggu moderasi.`,
-        entityType: 'comments',
-        entityId: comment.id,
-        entityLabel: article.title,
-      },
-    );
+    await this.#recordActivityState({
+      actorId: actor?.id ?? null,
+      actorName: actor?.name ?? authorName,
+      actorEmail: actor?.email ?? authorEmail,
+      role: actor?.role ?? 'guest',
+      action: 'comments.submitted',
+      details: `Komentar baru pada "${article.title}" menunggu moderasi.`,
+      entityType: 'comments',
+      entityId: comment.id,
+      entityLabel: article.title,
+    });
+    this.#emit();
     return comment;
   }
 
-  moderateComment(id, status) {
+  async moderateComment(id, status) {
     this.#require(P.COMMENTS_MODERATE, 'Anda tidak memiliki izin memoderasi komentar.');
     const nextStatus = ['approved', 'rejected', 'pending'].includes(status) ? status : 'pending';
     const existing = (this.#state.comments ?? []).find((item) => item.id === id);
     if (!existing) throw new Error('Komentar tidak ditemukan.');
     const updated = { ...existing, status: nextStatus };
-    this.#commit(
-      {
-        ...this.#state,
-        comments: (this.#state.comments ?? []).map((item) => (item.id === id ? updated : item)),
-      },
-      {
-        action: 'comments.moderated',
-        details: `Komentar ${existing.authorName} pada "${existing.articleTitle}" kini berstatus ${nextStatus}.`,
-        entityType: 'comments',
-        entityId: id,
-        entityLabel: existing.articleTitle,
-      },
-    );
+    await this.#repository.updateEntity('comments', id, { status: nextStatus });
+    this.#state = {
+      ...this.#state,
+      comments: (this.#state.comments ?? []).map((item) => (item.id === id ? updated : item)),
+    };
+    await this.#recordActivityState({
+      action: 'comments.moderated',
+      details: `Komentar ${existing.authorName} pada "${existing.articleTitle}" kini berstatus ${nextStatus}.`,
+      entityType: 'comments',
+      entityId: id,
+      entityLabel: existing.articleTitle,
+    });
+    this.#emit();
     return updated;
   }
 
-  deleteComment(id) {
+  async deleteComment(id) {
     this.#require(P.COMMENTS_DELETE, 'Anda tidak memiliki izin menghapus komentar.');
     const existing = (this.#state.comments ?? []).find((item) => item.id === id);
     if (!existing) throw new Error('Komentar tidak ditemukan.');
-    this.#commit(
-      { ...this.#state, comments: (this.#state.comments ?? []).filter((item) => item.id !== id) },
-      {
-        action: 'comments.deleted',
-        details: `Komentar ${existing.authorName} pada "${existing.articleTitle}" dihapus.`,
-        entityType: 'comments',
-        entityId: id,
-        entityLabel: existing.articleTitle,
-      },
-    );
+    await this.#repository.deleteEntity('comments', id);
+    this.#state = {
+      ...this.#state,
+      comments: (this.#state.comments ?? []).filter((item) => item.id !== id),
+    };
+    await this.#recordActivityState({
+      action: 'comments.deleted',
+      details: `Komentar ${existing.authorName} pada "${existing.articleTitle}" dihapus.`,
+      entityType: 'comments',
+      entityId: id,
+      entityLabel: existing.articleTitle,
+    });
+    this.#emit();
   }
 
   // ── Media library ───────────────────────────────────────────────
-  upsertMedia(asset) {
+  async upsertMedia(asset) {
     const normalized = {
       type: 'image',
       source: 'url',
@@ -552,23 +662,60 @@ export class ContentService {
     return this.#upsert('mediaAssets', normalized, 'media');
   }
 
-  deleteMedia(id) {
+  /**
+   * Unggah file gambar ke Supabase Storage (atau data URL saat mode demo),
+   * lalu daftarkan metadata di media library.
+   */
+  async uploadMedia(file, meta = {}) {
+    const actor = this.#require(P.MEDIA_CREATE, 'Anda tidak memiliki izin mengunggah media.');
+    if (!this.#mediaStorage) throw new Error('Penyimpanan media belum dikonfigurasi.');
+    if (!file) throw new Error('Pilih file gambar terlebih dahulu.');
+
+    const uploaded = await this.#mediaStorage.upload(file, { userId: actor.id });
+    const fallbackName = String(file.name ?? '')
+      .replace(/\.[^.]+$/, '')
+      .replace(/[-_]+/g, ' ')
+      .trim();
+    return this.upsertMedia({
+      ...meta,
+      name: String(meta.name ?? fallbackName ?? '').trim() || 'Gambar unggahan',
+      url: uploaded.url,
+      alt: meta.alt ?? '',
+      category: String(meta.category ?? '').trim() || 'Unggahan',
+      source: 'upload',
+      width: uploaded.width ?? null,
+      height: uploaded.height ?? null,
+      sizeBytes: uploaded.bytes ?? null,
+      mimeType: uploaded.mimeType ?? null,
+    });
+  }
+
+  async deleteMedia(id) {
     const existing = (this.#state.mediaAssets ?? []).find((item) => item.id === id);
     if (existing && existing.source !== 'library') {
-      const { mediaAssets, activityLog, ...rest } = this.#state;
+      const { mediaAssets, activityLog, comments, messages, ...rest } = this.#state;
       void mediaAssets;
       void activityLog;
+      void comments;
+      void messages;
       if (JSON.stringify(rest).includes(JSON.stringify(existing.url).slice(1, -1))) {
         throw new Error(
           `Media "${existing.name}" masih digunakan oleh konten lain. Ganti gambar konten tersebut terlebih dahulu.`,
         );
       }
     }
-    this.#remove('mediaAssets', id);
+    await this.#remove('mediaAssets', id);
+    if (existing && existing.source !== 'library' && this.#mediaStorage?.removeByUrl) {
+      try {
+        await this.#mediaStorage.removeByUrl(existing.url);
+      } catch (error) {
+        console.warn('Gagal menghapus objek media dari storage:', error?.message ?? error);
+      }
+    }
   }
 
   // ── Inbox / contact form ───────────────────────────────────────
-  submitMessage(payload) {
+  async submitMessage(payload) {
     const message = {
       id: createId('msg'),
       name: payload.name?.trim() ?? '',
@@ -579,91 +726,103 @@ export class ContentService {
       date: new Date().toISOString(),
       read: false,
     };
-    this.#commit(
-      { ...this.#state, messages: [message, ...(this.#state.messages ?? [])] },
-      {
-        actorId: null,
-        actorName: message.name || 'Pengunjung',
-        actorEmail: message.email,
-        role: 'guest',
-        action: 'messages.submitted',
-        details: `Pesan kontak baru (${message.topic}) dari ${message.name}.`,
-        entityType: 'messages',
-        entityId: message.id,
-        entityLabel: message.topic,
-      },
-    );
+    if (!message.name) throw new Error('Nama lengkap wajib diisi.');
+    if (!EMAIL_PATTERN.test(message.email)) throw new Error('Alamat email tidak valid.');
+    if (message.message.length < 5) throw new Error('Isi pesan terlalu pendek.');
+
+    await this.#repository.insertEntity('messages', message);
+    this.#state = { ...this.#state, messages: [message, ...(this.#state.messages ?? [])] };
+
+    const actor = this.#actor();
+    await this.#recordActivityState({
+      actorId: actor?.id ?? null,
+      actorName: actor?.name ?? (message.name || 'Pengunjung'),
+      actorEmail: actor?.email ?? message.email,
+      role: actor?.role ?? 'guest',
+      action: 'messages.submitted',
+      details: `Pesan kontak baru (${message.topic}) dari ${message.name}.`,
+      entityType: 'messages',
+      entityId: message.id,
+      entityLabel: message.topic,
+    });
+    this.#emit();
     return message;
   }
 
-  updateMessage(id, patch) {
+  async updateMessage(id, patch) {
     this.#require(P.MESSAGES_EDIT, 'Anda tidak memiliki izin mengelola pesan masuk.');
     const existing = (this.#state.messages ?? []).find((item) => item.id === id);
-    this.#commit(
-      {
-        ...this.#state,
-        messages: (this.#state.messages ?? []).map((item) =>
-          item.id === id ? { ...item, ...patch } : item,
-        ),
-      },
-      {
-        action: 'messages.updated',
-        details: `Pesan dari ${existing?.name ?? id} diperbarui.`,
-        entityType: 'messages',
-        entityId: id,
-        entityLabel: existing?.topic ?? '',
-      },
-    );
+    if (!existing) throw new Error('Pesan tidak ditemukan.');
+    const updated = { ...existing, ...patch };
+    await this.#repository.updateEntity('messages', id, patch);
+    this.#state = {
+      ...this.#state,
+      messages: (this.#state.messages ?? []).map((item) => (item.id === id ? updated : item)),
+    };
+    await this.#recordActivityState({
+      action: 'messages.updated',
+      details: `Pesan dari ${existing.name ?? id} diperbarui.`,
+      entityType: 'messages',
+      entityId: id,
+      entityLabel: existing.topic ?? '',
+    });
+    this.#emit();
+    return updated;
   }
 
-  deleteMessage(id) {
+  async deleteMessage(id) {
     this.#require(P.MESSAGES_DELETE, 'Anda tidak memiliki izin menghapus pesan masuk.');
     const existing = (this.#state.messages ?? []).find((item) => item.id === id);
-    this.#commit(
-      { ...this.#state, messages: (this.#state.messages ?? []).filter((item) => item.id !== id) },
-      {
-        action: 'messages.deleted',
-        details: `Pesan dari ${existing?.name ?? id} dihapus.`,
-        entityType: 'messages',
-        entityId: id,
-        entityLabel: existing?.topic ?? '',
-      },
-    );
+    if (!existing) throw new Error('Pesan tidak ditemukan.');
+    await this.#repository.deleteEntity('messages', id);
+    this.#state = {
+      ...this.#state,
+      messages: (this.#state.messages ?? []).filter((item) => item.id !== id),
+    };
+    await this.#recordActivityState({
+      action: 'messages.deleted',
+      details: `Pesan dari ${existing.name ?? id} dihapus.`,
+      entityType: 'messages',
+      entityId: id,
+      entityLabel: existing.topic ?? '',
+    });
+    this.#emit();
   }
 
-  markAllMessagesRead() {
+  async markAllMessagesRead() {
     this.#require(P.MESSAGES_EDIT, 'Anda tidak memiliki izin mengelola pesan masuk.');
-    this.#commit(
-      {
-        ...this.#state,
-        messages: (this.#state.messages ?? []).map((item) => ({ ...item, read: true })),
-      },
-      {
-        action: 'messages.all_read',
-        details: 'Seluruh pesan masuk ditandai telah dibaca.',
-        entityType: 'messages',
-        entityId: 'inbox',
-        entityLabel: 'Kotak masuk',
-      },
-    );
+    await this.#repository.markAllMessagesRead();
+    this.#state = {
+      ...this.#state,
+      messages: (this.#state.messages ?? []).map((item) => ({ ...item, read: true })),
+    };
+    await this.#recordActivityState({
+      action: 'messages.all_read',
+      details: 'Seluruh pesan masuk ditandai telah dibaca.',
+      entityType: 'messages',
+      entityId: 'inbox',
+      entityLabel: 'Kotak masuk',
+    });
+    this.#emit();
   }
 
   // ── Demo utilities ──────────────────────────────────────────────
-  resetContent() {
+  async resetContent() {
     this.#require(P.SETTINGS_EDIT, 'Hanya Super Admin yang dapat mereset data demo.');
-    const fresh = this.#repository.reset();
-    const withLog = {
-      ...fresh,
-      activityLog: this.#appendActivity(fresh, {
-        action: 'system.reset_demo',
-        details: 'Seluruh konten dikembalikan ke data demo awal.',
-        entityType: 'system',
-        entityId: 'content',
-        entityLabel: 'Konten situs',
-      }),
-    };
-    this.#repository.save(withLog);
-    this.#state = withLog;
+    if (!this.#repository.isDemo) {
+      throw new Error(
+        'Reset konten hanya tersedia pada mode demo lokal. Konten produksi tersimpan aman di Supabase.',
+      );
+    }
+    const fresh = await this.#repository.reset();
+    this.#state = this.#normalizeLoaded(fresh);
+    await this.#recordActivityState({
+      action: 'system.reset_demo',
+      details: 'Seluruh konten dikembalikan ke data demo awal.',
+      entityType: 'system',
+      entityId: 'content',
+      entityLabel: 'Konten situs',
+    });
     this.#emit();
   }
 }

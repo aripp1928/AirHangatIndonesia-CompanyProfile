@@ -17,7 +17,7 @@ import Button from '../../components/ui/Button.jsx';
 import WhatsAppIcon from '../../components/brand/WhatsAppIcon.jsx';
 import CtaBanner from '../../components/public/CtaBanner.jsx';
 import { useContent } from '../../hooks/useContent.js';
-import { usePageTitle } from '../../hooks/usePageTitle.js';
+import { usePageSeo } from '../../hooks/usePageSeo.js';
 import { waLink } from '../../utils/format.js';
 import { isContentVisible } from '../../../domain/content.js';
 import {
@@ -72,9 +72,21 @@ const digitsOnly = (value) => String(value).replace(/[^\d]/g, '');
 const formatRupiah = (value) => `Rp${new Intl.NumberFormat('id-ID').format(Number(value))}`;
 
 export default function ProductsPage() {
-  usePageTitle('Produk');
   const { state } = useContent();
   const { products, categories, settings } = state;
+  usePageSeo({
+    title: 'Katalog Produk',
+    description:
+      'Jelajahi katalog water heater listrik, gas, solar, heat pump, filter air, dan panel surya resmi Air Hangat Indonesia. Bandingkan harga, spesifikasi, dan ketersediaan.',
+    path: '/produk',
+    jsonLd: [
+      {
+        '@type': 'CollectionPage',
+        name: 'Katalog Produk Air Hangat Indonesia',
+        url: `${settings?.seo?.siteUrl || ''}/produk`,
+      },
+    ],
+  });
   const [searchParams, setSearchParams] = useSearchParams();
   const activeCategory = searchParams.get('kategori') || 'all';
 

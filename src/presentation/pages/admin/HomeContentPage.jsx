@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
@@ -53,14 +54,14 @@ export default function HomeContentPage() {
     toast('Perubahan yang belum disimpan dibatalkan.', 'info');
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     if (!form.title.trim()) {
       toast('Judul utama hero wajib diisi.', 'error');
       return;
     }
     try {
-      service.updateHero({
+      await service.updateHero({
         ...form,
         stats: form.stats.filter((stat) => stat.value.trim() && stat.label.trim()),
       });
@@ -259,7 +260,7 @@ export default function HomeContentPage() {
                 </span>
               </div>
               <div className="editor-preview__stage">
-                {form.image ? <img src={form.image} alt="" /> : <span>Belum ada gambar produk</span>}
+                {form.image ? <img src={assetUrl(form.image)} alt="" /> : <span>Belum ada gambar produk</span>}
                 <span className="editor-preview__chip">{form.badgeTitle || 'Badge'}</span>
               </div>
               <div className="editor-preview__stats">

@@ -1,6 +1,6 @@
 User-agent: *
-Allow: /
-Disallow: /admin/
-Disallow: /login
+Allow: /AirHangatIndonesia-CompanyProfile/
+Disallow: /AirHangatIndonesia-CompanyProfile/admin/
+Disallow: /AirHangatIndonesia-CompanyProfile/login
 
-Sitemap: https://airhangatindonesia.com/sitemap.xml
+Sitemap: https://aripp1928.github.io/AirHangatIndonesia-CompanyProfile/sitemap.xml

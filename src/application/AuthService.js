@@ -1,4 +1,3 @@
-import { createId } from '../domain/content.js';
 import {
   PERMISSIONS,
   ROLES,
@@ -11,56 +10,53 @@ import {
   validatePassword,
 } from '../domain/rbac.js';
 
-const SESSION_TTL = 12 * 60 * 60 * 1000;
-const REMEMBER_TTL = 7 * 24 * 60 * 60 * 1000;
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCK_DURATION = 15 * 60 * 1000;
-
-async function hashPassword(password, salt) {
-  const subtle = globalThis.crypto?.subtle;
-  if (!subtle) {
-    throw new Error('Browser ini tidak mendukung verifikasi kata sandi yang aman. Gunakan HTTPS atau localhost.');
-  }
-  const data = new TextEncoder().encode(`${salt}:${password}`);
-  const digest = await subtle.digest('SHA-256', data);
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-function createSalt() {
-  const bytes = new Uint8Array(16);
-  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
-  else bytes.forEach((_, index) => { bytes[index] = Math.floor(Math.random() * 256); });
-  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-function createToken() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Authentication & account-management application service.
- * Enforces RBAC at the service layer — hiding menus alone is never enough.
+ * Semua pemeriksaan RBAC dijalankan di sini DAN ditegakkan ulang di server
+ * (RLS Postgres + Edge Function admin-users) — menyembunyikan menu saja tidak cukup.
  */
 export class AuthService {
   #repository;
-  #state;
-  #session = null;
+  #user = null;
+  #users = [];
+  #sessionExpiresAt = null;
   #listeners = new Set();
   #activitySink = null;
+  #initialized = false;
+  #initPromise = null;
+  #unsubscribe = null;
   #snapshot;
 
   constructor(repository) {
     this.#repository = repository;
-    this.#state = repository.loadState();
-    this.#session = repository.loadSession();
-    if (this.#session && !this.#isSessionUsable(this.#session)) {
-      this.#session = null;
-      repository.clearSession();
-    }
     this.#snapshot = this.#buildSnapshot();
+  }
+
+  get isDemo() {
+    return Boolean(this.#repository?.isDemo);
+  }
+
+  #toPublicUser(user) {
+    if (!user) return null;
+    const { salt, passwordHash, ...safe } = user;
+    void salt;
+    void passwordHash;
+    return {
+      ...safe,
+      roleLabel: getRoleLabel(user.role),
+      permissions: permissionsForRole(user.role),
+    };
+  }
+
+  #buildSnapshot() {
+    return {
+      user: this.#toPublicUser(this.#user),
+      users: this.#users.map((user) => this.#toPublicUser(user)),
+      sessionExpiresAt: this.#sessionExpiresAt,
+      initialized: this.#initialized,
+    };
   }
 
   getSnapshot = () => this.#snapshot;
@@ -70,95 +66,68 @@ export class AuthService {
     return () => this.#listeners.delete(listener);
   };
 
-  setActivitySink(sink) {
-    this.#activitySink = sink;
-  }
-
-  #isSessionUsable(session) {
-    if (!session?.token || !session?.userId || !session?.expiresAt) return false;
-    if (new Date(session.expiresAt).getTime() <= Date.now()) return false;
-    const user = this.#findById(session.userId);
-    return Boolean(user && user.status === 'active');
-  }
-
-  #findById(id) {
-    return this.#state.users.find((user) => user.id === id) ?? null;
-  }
-
-  #findByEmail(email) {
-    const normalized = normalizeEmail(email);
-    return this.#state.users.find((user) => normalizeEmail(user.email) === normalized) ?? null;
-  }
-
-  #currentRawUser() {
-    if (!this.#session) return null;
-    return this.#findById(this.#session.userId);
-  }
-
-  #toPublicUser(user) {
-    if (!user) return null;
-    const { salt, passwordHash, ...safe } = user;
-    void salt;
-    void passwordHash;
-    return { ...safe, roleLabel: getRoleLabel(user.role), permissions: permissionsForRole(user.role) };
-  }
-
-  #managementUsers() {
-    const actor = this.#currentRawUser();
-    if (!actor) return [];
-    let users = [];
-    if (actor.role === ROLES.SUPER_ADMIN) users = this.#state.users;
-    else if (actor.role === ROLES.ADMIN) {
-      users = this.#state.users.filter(
-        (user) => user.role === ROLES.EDITOR || user.role === ROLES.SUBSCRIBER,
-      );
-    }
-    return users
-      .map((user) => this.#toPublicUser(user))
-      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  }
-
-  #buildSnapshot() {
-    const current = this.#currentRawUser();
-    return {
-      user: this.#toPublicUser(current),
-      users: this.#managementUsers(),
-      sessionExpiresAt: this.#session?.expiresAt ?? null,
-    };
-  }
-
   #publish() {
     this.#snapshot = this.#buildSnapshot();
     this.#listeners.forEach((listener) => listener());
   }
 
-  #saveState(nextState = this.#state) {
-    this.#repository.saveState(nextState);
-    this.#state = nextState;
+  setActivitySink(sink) {
+    this.#activitySink = sink;
   }
 
-  #log(action, details, { entityType = 'auth', entityId = '', entityLabel = '' } = {}) {
-    if (!this.#activitySink) return;
-    const actor = this.#toPublicUser(this.#currentRawUser());
+  #emitActivity(entry) {
+    if (!this.#activitySink) return Promise.resolve();
     try {
-      this.#activitySink({
-        actorId: actor?.id ?? null,
-        actorName: actor?.name ?? 'Tamu',
-        actorEmail: actor?.email ?? '',
-        role: actor?.role ?? 'guest',
-        action,
-        entityType,
-        entityId,
-        entityLabel,
-        details,
-      });
+      return Promise.resolve(this.#activitySink(entry)).catch(() => {});
     } catch {
-      // Activity logging must never break authentication flows.
+      return Promise.resolve();
     }
   }
 
+  #log(action, details, { entityType = 'auth', entityId = '', entityLabel = '', actor = null } = {}) {
+    const who = this.#toPublicUser(actor ?? this.#user);
+    return this.#emitActivity({
+      actorId: who?.id ?? null,
+      actorName: who?.name ?? 'Tamu',
+      actorEmail: who?.email ?? '',
+      role: who?.role ?? 'guest',
+      action,
+      entityType,
+      entityId,
+      entityLabel,
+      details,
+    });
+  }
+
+  #applySession(user, session) {
+    if (user && user.status === 'active' && user.role) {
+      this.#user = user;
+      if (session?.expires_at) {
+        this.#sessionExpiresAt = new Date(Number(session.expires_at) * 1000).toISOString();
+      } else if (session?.expiresAt) {
+        this.#sessionExpiresAt = session.expiresAt;
+      } else {
+        this.#sessionExpiresAt = null;
+      }
+      return;
+    }
+    this.#user = null;
+    this.#sessionExpiresAt = null;
+  }
+
+  #resetSession() {
+    this.#user = null;
+    this.#users = [];
+    this.#sessionExpiresAt = null;
+  }
+
+  async #loadUsers() {
+    const profiles = await this.#repository.listProfiles();
+    this.#users = Array.isArray(profiles) ? profiles : [];
+  }
+
   #requirePermission(permission, message) {
-    const actor = this.#currentRawUser();
+    const actor = this.#user;
     if (!actor || actor.status !== 'active' || !hasPermission(actor.role, permission)) {
       throw new Error(message || 'Anda tidak memiliki izin untuk melakukan tindakan ini.');
     }
@@ -167,36 +136,133 @@ export class AuthService {
 
   getCurrentUser = () => this.#snapshot.user;
 
-  can = (permission) => hasPermission(this.#currentRawUser()?.role, permission);
+  can = (permission) => hasPermission(this.#user?.role, permission);
 
-  /** Re-validate the persisted session (expiry, disabled/deleted account). */
-  validateSession() {
-    if (!this.#session) return false;
-    if (!this.#isSessionUsable(this.#session)) {
-      const actor = this.#toPublicUser(this.#findById(this.#session.userId));
-      this.#session = null;
-      this.#repository.clearSession();
-      this.#publish();
-      if (actor) {
-        try {
-          this.#activitySink?.({
-            actorId: actor.id,
-            actorName: actor.name,
-            actorEmail: actor.email,
-            role: actor.role,
-            action: 'auth.session_expired',
-            entityType: 'auth',
-            entityId: actor.id,
-            entityLabel: actor.email,
-            details: 'Sesi berakhir atau akun tidak lagi aktif.',
-          });
-        } catch {
-          // Ignore logging failures during session cleanup.
+  /**
+   * Pulihkan sesi tersimpan (Supabase Auth / localStorage demo) dan berlangganan
+   * perubahan status autentikasi. Idempoten — aman dipanggil ulang oleh React StrictMode.
+   */
+  initialize = async () => {
+    if (this.#initialized) return this.#snapshot;
+    if (this.#initPromise) return this.#initPromise;
+
+    this.#initPromise = (async () => {
+      this.#unsubscribe = this.#repository.onAuthStateChange((event, session) =>
+        this.#handleAuthEvent(event, session),
+      );
+      try {
+        const restored = await this.#repository.init();
+        if (restored?.user && restored.user.status === 'active') {
+          this.#applySession(restored.user, restored.session);
+          try {
+            await this.#loadUsers();
+          } catch (error) {
+            console.warn('Gagal memuat daftar pengguna awal:', error?.message ?? error);
+          }
+        } else {
+          if (restored?.session) {
+            await this.#repository.signOut().catch(() => {});
+          }
+          this.#applySession(null, null);
         }
+      } catch (error) {
+        console.warn('Gagal memulihkan sesi:', error?.message ?? error);
+        this.#applySession(null, null);
+      } finally {
+        this.#initialized = true;
+        this.#publish();
       }
+      return this.#snapshot;
+    })();
+
+    try {
+      return await this.#initPromise;
+    } finally {
+      this.#initPromise = null;
+    }
+  };
+
+  /** Boleh dipanggil kapan saja; melepas listener bila aplikasi di-unmount total. */
+  dispose() {
+    this.#unsubscribe?.();
+    this.#unsubscribe = null;
+  }
+
+  async #handleAuthEvent(event, session) {
+    if (!this.#initialized) return;
+
+    if (event === 'SIGNED_OUT') {
+      this.#resetSession();
+      this.#publish();
+      return;
+    }
+
+    if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+      if (this.#user && session?.expires_at) {
+        this.#sessionExpiresAt = new Date(Number(session.expires_at) * 1000).toISOString();
+        this.#publish();
+      }
+      return;
+    }
+
+    if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+      const authUser = session?.user;
+      if (!authUser) {
+        this.#resetSession();
+        this.#publish();
+        return;
+      }
+      if (this.#user?.id === authUser.id) {
+        if (session?.expires_at) {
+          this.#sessionExpiresAt = new Date(Number(session.expires_at) * 1000).toISOString();
+          this.#publish();
+        }
+        return;
+      }
+      const profile = typeof this.#repository.getProfile === 'function'
+        ? await this.#repository.getProfile(authUser.id)
+        : null;
+      if (!profile || profile.status !== 'active') {
+        await this.#repository.signOut().catch(() => {});
+        this.#resetSession();
+        this.#publish();
+        return;
+      }
+      this.#applySession(profile, session);
+      try {
+        await this.#loadUsers();
+      } catch (error) {
+        console.warn('Gagal memuat daftar pengguna:', error?.message ?? error);
+      }
+      this.#publish();
+    }
+  }
+
+  /** Re-validasi sesi (kedaluwarsa, akun dinonaktifkan/dihapus). */
+  async validateSession() {
+    if (!this.#initialized || !this.#user) return false;
+    const previous = this.#toPublicUser(this.#user);
+    try {
+      const checked = await this.#repository.checkSession();
+      if (!checked?.user || checked.user.status !== 'active') {
+        this.#resetSession();
+        this.#publish();
+        if (previous) {
+          await this.#log('auth.session_expired', 'Sesi berakhir atau akun tidak lagi aktif.', {
+            actor: previous,
+            entityType: 'auth',
+            entityId: previous.id,
+            entityLabel: previous.email,
+          });
+        }
+        return false;
+      }
+      this.#applySession(checked.user, checked.session);
+      this.#publish();
+      return true;
+    } catch {
       return false;
     }
-    return true;
   }
 
   async login(email, password, { remember = false } = {}) {
@@ -206,81 +272,50 @@ export class AuthService {
     }
     if (!password) throw new Error('Kata sandi wajib diisi.');
 
-    const attempts = { ...(this.#state.attempts ?? {}) };
-    const record = attempts[normalizedEmail];
-    if (record?.lockedUntil && new Date(record.lockedUntil).getTime() > Date.now()) {
-      throw new Error('Akun terkunci sementara karena terlalu banyak percobaan masuk. Coba lagi dalam 15 menit.');
+    const result = await this.#repository.signIn(normalizedEmail, password, { remember });
+    const user = result?.user ?? null;
+    if (!user) {
+      await this.#repository.signOut().catch(() => {});
+      throw new Error('Profil akun belum tersedia. Hubungi Super Admin untuk melengkapi akun Anda.');
     }
-
-    const user = this.#findByEmail(normalizedEmail);
-    const candidateHash = user ? await hashPassword(password, user.salt) : '';
-    const passwordMatches = Boolean(user && candidateHash === user.passwordHash);
-
-    if (!passwordMatches) {
-      const failedCount = (record?.count ?? 0) + 1;
-      attempts[normalizedEmail] = {
-        count: failedCount >= MAX_FAILED_ATTEMPTS ? 0 : failedCount,
-        lockedUntil:
-          failedCount >= MAX_FAILED_ATTEMPTS ? new Date(Date.now() + LOCK_DURATION).toISOString() : null,
-        lastAttemptAt: new Date().toISOString(),
-      };
-      this.#saveState({ ...this.#state, attempts });
-      throw new Error(
-        failedCount >= MAX_FAILED_ATTEMPTS
-          ? 'Email atau kata sandi salah. Akun dikunci selama 15 menit karena percobaan berulang.'
-          : 'Email atau kata sandi salah.',
-      );
-    }
-
     if (user.status !== 'active') {
+      await this.#repository.signOut().catch(() => {});
       throw new Error('Akun ini sedang nonaktif. Hubungi Super Admin untuk mengaktifkannya kembali.');
     }
 
-    delete attempts[normalizedEmail];
-    const now = new Date();
-    const users = this.#state.users.map((item) =>
-      item.id === user.id ? { ...item, lastLoginAt: now.toISOString() } : item,
-    );
-    this.#saveState({ ...this.#state, users, attempts });
-
-    const session = {
-      token: createToken(),
-      userId: user.id,
-      createdAt: now.toISOString(),
-      expiresAt: new Date(now.getTime() + (remember ? REMEMBER_TTL : SESSION_TTL)).toISOString(),
-    };
-    this.#repository.saveSession(session);
-    this.#session = session;
+    const now = new Date().toISOString();
+    this.#applySession({ ...user, lastLoginAt: now }, result.session);
+    await this.#repository.markLogin().catch(() => {});
+    try {
+      await this.#loadUsers();
+    } catch (error) {
+      console.warn('Gagal memuat daftar pengguna:', error?.message ?? error);
+      this.#users = [];
+    }
     this.#publish();
-    this.#log('auth.login', `Masuk ke CMS sebagai ${getRoleLabel(user.role)}.`, {
+    await this.#log('auth.login', `Masuk ke CMS sebagai ${getRoleLabel(user.role)}.`, {
       entityType: 'user',
       entityId: user.id,
       entityLabel: user.email,
     });
-    return this.#snapshot.user;
+    return this.getCurrentUser();
   }
 
-  logout() {
-    const actor = this.#toPublicUser(this.#currentRawUser());
-    this.#session = null;
-    this.#repository.clearSession();
-    this.#publish();
+  async logout() {
+    const actor = this.#toPublicUser(this.#user);
     if (actor) {
-      try {
-        this.#activitySink?.({
-          actorId: actor.id,
-          actorName: actor.name,
-          actorEmail: actor.email,
-          role: actor.role,
-          action: 'auth.logout',
-          entityType: 'user',
-          entityId: actor.id,
-          entityLabel: actor.email,
-          details: 'Keluar dari CMS.',
-        });
-      } catch {
-        // Ignore logging failures during logout.
-      }
+      await this.#log('auth.logout', 'Keluar dari CMS.', {
+        actor,
+        entityType: 'user',
+        entityId: actor.id,
+        entityLabel: actor.email,
+      });
+    }
+    try {
+      await this.#repository.signOut();
+    } finally {
+      this.#resetSession();
+      this.#publish();
     }
   }
 
@@ -299,35 +334,32 @@ export class AuthService {
     const role = payload.role ?? ROLES.SUBSCRIBER;
     if (!name) throw new Error('Nama pengguna wajib diisi.');
     if (!EMAIL_PATTERN.test(email)) throw new Error('Alamat email tidak valid.');
-    if (this.#findByEmail(email)) throw new Error('Email sudah digunakan akun lain.');
+    if (this.#users.some((user) => normalizeEmail(user.email) === email)) {
+      throw new Error('Email sudah digunakan akun lain.');
+    }
     if (!canAssignRole(actor.role, role)) {
       throw new Error('Role tersebut tidak dapat diberikan oleh akun Anda.');
     }
     const passwordError = validatePassword(payload.password ?? '');
     if (passwordError) throw new Error(passwordError);
 
-    const salt = createSalt();
-    const user = {
-      id: createId('usr'),
+    const created = await this.#repository.createUser({
       name,
       email,
       role,
       status: payload.status === 'disabled' ? 'disabled' : 'active',
       phone: String(payload.phone ?? '').trim(),
       bio: String(payload.bio ?? '').trim(),
-      salt,
-      passwordHash: await hashPassword(payload.password, salt),
-      createdAt: new Date().toISOString(),
-      lastLoginAt: null,
-    };
-    this.#saveState({ ...this.#state, users: [...this.#state.users, user] });
+      password: payload.password,
+    });
+    await this.#loadUsers();
     this.#publish();
-    this.#log('users.created', `Akun ${email} dibuat dengan role ${getRoleLabel(role)}.`, {
+    await this.#log('users.created', `Akun ${email} dibuat dengan role ${getRoleLabel(role)}.`, {
       entityType: 'user',
-      entityId: user.id,
+      entityId: created?.id ?? '',
       entityLabel: email,
     });
-    return this.#toPublicUser(user);
+    return this.#toPublicUser(created);
   }
 
   async updateUser(id, patch = {}) {
@@ -335,7 +367,7 @@ export class AuthService {
       PERMISSIONS.USERS_EDIT,
       'Anda tidak memiliki izin mengedit pengguna.',
     );
-    const target = this.#findById(id);
+    const target = this.#users.find((user) => user.id === id);
     if (!target) throw new Error('Pengguna tidak ditemukan.');
     if (!canManageUser(actor, target)) {
       throw new Error('Akun ini berada di luar kewenangan Anda. Super Admin dapat mengelolanya.');
@@ -350,11 +382,11 @@ export class AuthService {
     const email = patch.email !== undefined ? normalizeEmail(patch.email) : target.email;
     if (!name) throw new Error('Nama pengguna wajib diisi.');
     if (!EMAIL_PATTERN.test(email)) throw new Error('Alamat email tidak valid.');
-    const duplicate = this.#findByEmail(email);
-    if (duplicate && duplicate.id !== id) throw new Error('Email sudah digunakan akun lain.');
+    const duplicate = this.#users.find((user) => normalizeEmail(user.email) === email && user.id !== id);
+    if (duplicate) throw new Error('Email sudah digunakan akun lain.');
 
-    const nextStatus = patch.status ?? target.status;
-    const activeSupers = this.#state.users.filter(
+    const nextStatus = (patch.status ?? target.status) === 'disabled' ? 'disabled' : 'active';
+    const activeSupers = this.#users.filter(
       (user) => user.role === ROLES.SUPER_ADMIN && user.status === 'active' && user.id !== id,
     ).length;
     const losesSuperAccess =
@@ -364,98 +396,96 @@ export class AuthService {
       throw new Error('Sistem harus memiliki minimal satu Super Admin aktif.');
     }
 
-    let { salt, passwordHash } = target;
     if (patch.password) {
       const passwordError = validatePassword(patch.password, { label: 'Kata sandi baru' });
       if (passwordError) throw new Error(passwordError);
-      salt = createSalt();
-      passwordHash = await hashPassword(patch.password, salt);
     }
 
-    const updated = {
-      ...target,
+    const payload = {
       name,
       email,
       role: nextRole,
-      status: nextStatus === 'disabled' ? 'disabled' : 'active',
+      status: nextStatus,
       phone: patch.phone !== undefined ? String(patch.phone).trim() : target.phone,
       bio: patch.bio !== undefined ? String(patch.bio).trim() : target.bio,
-      salt,
-      passwordHash,
     };
-    const users = this.#state.users.map((user) => (user.id === id ? updated : user));
-    this.#saveState({ ...this.#state, users });
+    if (patch.password) payload.password = patch.password;
 
-    if (updated.status !== 'active' && this.#session?.userId === id) {
-      this.#session = null;
-      this.#repository.clearSession();
+    const updated = await this.#repository.updateUser(id, payload);
+    const me = this.#user;
+    if (me && me.id === id) {
+      this.#applySession(updated, { expiresAt: this.#sessionExpiresAt });
     }
+    await this.#loadUsers();
     this.#publish();
-    this.#log('user.updated', `Akun ${updated.email} (${getRoleLabel(updated.role)}) diperbarui.`, {
-      entityType: 'user',
-      entityId: updated.id,
-      entityLabel: updated.email,
-    });
+    await this.#log(
+      'user.updated',
+      `Akun ${updated?.email ?? email} (${getRoleLabel(updated?.role ?? nextRole)}) diperbarui.`,
+      {
+        entityType: 'user',
+        entityId: updated?.id ?? id,
+        entityLabel: updated?.email ?? email,
+      },
+    );
     return this.#toPublicUser(updated);
   }
 
-  deleteUser(id) {
+  async deleteUser(id) {
     const actor = this.#requirePermission(
       PERMISSIONS.USERS_DELETE,
       'Anda tidak memiliki izin menghapus pengguna.',
     );
-    const target = this.#findById(id);
+    const target = this.#users.find((user) => user.id === id);
     if (!target) throw new Error('Pengguna tidak ditemukan.');
     if (!canManageUser(actor, target)) {
       throw new Error('Akun ini berada di luar kewenangan Anda.');
     }
     if (target.role === ROLES.SUPER_ADMIN) {
-      const otherSupers = this.#state.users.filter(
-        (user) => user.role === ROLES.SUPER_ADMIN && user.id !== id,
+      const otherActiveSupers = this.#users.filter(
+        (user) => user.role === ROLES.SUPER_ADMIN && user.status === 'active' && user.id !== id,
       ).length;
-      if (otherSupers === 0) throw new Error('Super Admin terakhir tidak dapat dihapus.');
+      if (otherActiveSupers === 0) throw new Error('Super Admin aktif terakhir tidak dapat dihapus.');
     }
-    this.#saveState({ ...this.#state, users: this.#state.users.filter((user) => user.id !== id) });
-    if (this.#session?.userId === id) {
-      this.#session = null;
-      this.#repository.clearSession();
-    }
+
+    await this.#repository.deleteUser(id);
+    await this.#loadUsers();
     this.#publish();
-    this.#log('user.deleted', `Akun ${target.email} (${getRoleLabel(target.role)}) dihapus.`, {
+    await this.#log('user.deleted', `Akun ${target.email} (${getRoleLabel(target.role)}) dihapus.`, {
       entityType: 'user',
       entityId: target.id,
       entityLabel: target.email,
     });
   }
 
-  updateProfile(patch = {}) {
+  async updateProfile(patch = {}) {
     const actor = this.#requirePermission(
       PERMISSIONS.PROFILE_EDIT,
       'Sesi Anda tidak valid untuk mengubah profil.',
     );
     const name = patch.name !== undefined ? String(patch.name).trim() : actor.name;
-    const email = patch.email !== undefined ? normalizeEmail(patch.email) : actor.email;
     if (!name) throw new Error('Nama wajib diisi.');
-    if (!EMAIL_PATTERN.test(email)) throw new Error('Alamat email tidak valid.');
-    const duplicate = this.#findByEmail(email);
-    if (duplicate && duplicate.id !== actor.id) throw new Error('Email sudah digunakan akun lain.');
+    if (patch.email !== undefined) {
+      const email = normalizeEmail(patch.email);
+      if (!EMAIL_PATTERN.test(email)) throw new Error('Alamat email tidak valid.');
+      if (email !== normalizeEmail(actor.email)) {
+        throw new Error(
+          'Email akun tidak dapat diubah dari halaman profil. Hubungi Super Admin melalui menu Pengguna.',
+        );
+      }
+    }
+    const phone = patch.phone !== undefined ? String(patch.phone).trim() : actor.phone;
+    const bio = patch.bio !== undefined ? String(patch.bio).trim() : actor.bio;
 
-    const updated = {
-      ...actor,
-      name,
-      email,
-      phone: patch.phone !== undefined ? String(patch.phone).trim() : actor.phone,
-      bio: patch.bio !== undefined ? String(patch.bio).trim() : actor.bio,
-    };
-    this.#saveState({
-      ...this.#state,
-      users: this.#state.users.map((user) => (user.id === actor.id ? updated : user)),
+    const updated = await this.#repository.updateOwnProfile({ name, phone, bio });
+    this.#applySession({ ...updated, lastLoginAt: actor.lastLoginAt, createdAt: updated?.createdAt ?? actor.createdAt }, {
+      expiresAt: this.#sessionExpiresAt,
     });
+    this.#users = this.#users.map((user) => (user.id === actor.id ? { ...user, ...updated } : user));
     this.#publish();
-    this.#log('profile.updated', 'Profil akun sendiri diperbarui.', {
+    await this.#log('profile.updated', 'Profil akun sendiri diperbarui.', {
       entityType: 'user',
       entityId: actor.id,
-      entityLabel: updated.email,
+      entityLabel: updated?.email ?? actor.email,
     });
     return this.#snapshot.user;
   }
@@ -465,47 +495,36 @@ export class AuthService {
       PERMISSIONS.PROFILE_EDIT,
       'Sesi Anda tidak valid untuk mengubah kata sandi.',
     );
+    if (!currentPassword) throw new Error('Kata sandi saat ini wajib diisi.');
     const passwordError = validatePassword(newPassword ?? '', { label: 'Kata sandi baru' });
     if (passwordError) throw new Error(passwordError);
-    const currentHash = await hashPassword(currentPassword ?? '', actor.salt);
-    if (currentHash !== actor.passwordHash) throw new Error('Kata sandi saat ini salah.');
     if (currentPassword === newPassword) {
       throw new Error('Kata sandi baru harus berbeda dari kata sandi saat ini.');
     }
-    const salt = createSalt();
-    const updated = { ...actor, salt, passwordHash: await hashPassword(newPassword, salt) };
-    this.#saveState({
-      ...this.#state,
-      users: this.#state.users.map((user) => (user.id === actor.id ? updated : user)),
-    });
-    this.#publish();
-    this.#log('profile.password_changed', 'Kata sandi akun sendiri diubah.', {
+    await this.#repository.changePassword(currentPassword, newPassword);
+    await this.#log('profile.password_changed', 'Kata sandi akun sendiri diubah.', {
       entityType: 'user',
       entityId: actor.id,
       entityLabel: actor.email,
     });
   }
 
-  resetDemoAccounts() {
+  async resetDemoAccounts() {
     this.#requirePermission(
       PERMISSIONS.SETTINGS_EDIT,
       'Hanya Super Admin yang dapat mereset akun demo.',
     );
-    const previousSessionUserId = this.#session?.userId;
-    this.#state = this.#repository.resetState();
-
-    if (previousSessionUserId && this.#findById(previousSessionUserId)) {
-      this.#session = {
-        ...this.#session,
-        expiresAt: new Date(Date.now() + SESSION_TTL).toISOString(),
-      };
-      this.#repository.saveSession(this.#session);
-    } else {
-      this.#session = null;
-      this.#repository.clearSession();
+    if (!this.isDemo) {
+      throw new Error(
+        'Reset akun demo tidak tersedia saat CMS terhubung ke Supabase. Kelola akun melalui menu Pengguna.',
+      );
     }
+    await this.#repository.resetDemoAccounts();
+    const checked = await this.#repository.checkSession();
+    this.#applySession(checked?.user ?? null, checked?.session ?? null);
+    await this.#loadUsers();
     this.#publish();
-    this.#log('system.accounts_reset', 'Seluruh akun demo dikembalikan ke bawaan awal.', {
+    await this.#log('system.accounts_reset', 'Seluruh akun demo dikembalikan ke bawaan awal.', {
       entityType: 'system',
       entityId: 'auth',
       entityLabel: 'Akun pengguna',

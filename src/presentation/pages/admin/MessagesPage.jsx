@@ -46,46 +46,46 @@ export default function MessagesPage() {
 
   const selected = filtered.find((message) => message.id === selectedId) ?? filtered[0] ?? null;
 
-  const selectMessage = (message) => {
+  const selectMessage = async (message) => {
     setSelectedId(message.id);
     if (!message.read) {
       try {
-        service.updateMessage(message.id, { read: true });
+        await service.updateMessage(message.id, { read: true });
       } catch (error) {
         toast(error.message || 'Gagal memperbarui status pesan.', 'error');
       }
     }
   };
 
-  const toggleRead = (message) => {
+  const toggleRead = async (message) => {
     try {
-      service.updateMessage(message.id, { read: !message.read });
+      await service.updateMessage(message.id, { read: !message.read });
       toast(message.read ? 'Pesan ditandai belum dibaca.' : 'Pesan ditandai sudah dibaca.', 'info');
     } catch (error) {
       toast(error.message || 'Gagal memperbarui status pesan.', 'error');
     }
   };
 
-  const markAllRead = () => {
+  const markAllRead = async () => {
     if (!unreadCount) return;
     try {
-      service.markAllMessagesRead();
+      await service.markAllMessagesRead();
       toast('Semua pesan ditandai sudah dibaca.');
     } catch (error) {
       toast(error.message || 'Gagal menandai pesan.', 'error');
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleting) return;
     try {
-      service.deleteMessage(deleting.id);
+      await service.deleteMessage(deleting.id);
       if (selectedId === deleting.id) setSelectedId(null);
       toast(`Pesan dari ${deleting.name} telah dihapus.`);
+      setDeleting(null);
     } catch (error) {
       toast(error.message || 'Gagal menghapus pesan.', 'error');
     }
-    setDeleting(null);
   };
 
   const replyHref = selected

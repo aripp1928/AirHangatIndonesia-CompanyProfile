@@ -18,7 +18,7 @@ import { demoCredentials } from '../../../infrastructure/seedUsers.js';
 
 export default function LoginPage() {
   usePageTitle('Masuk CMS');
-  const { user, authService } = useAuth();
+  const { user, authService, isDemo } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -152,43 +152,66 @@ export default function LoginPage() {
 
           <p className="auth-card__security">
             <ShieldCheck size={15} aria-hidden="true" />
-            Dilindungi validasi sesi, penguncian percobaan masuk, dan permission per role.
+            {isDemo
+              ? 'Dilindungi validasi sesi, penguncian percobaan masuk, dan permission per role.'
+              : 'Dilindungi Supabase Auth, sesi otomatis diperbarui, RLS, dan permission per role.'}
           </p>
         </section>
 
         <aside className="auth-demo" aria-labelledby="auth-demo-title">
-          <span className="auth-demo__badge">
-            <Sparkles size={15} aria-hidden="true" />
-            Akun demo siap pakai
-          </span>
-          <h2 id="auth-demo-title">Coba setiap tingkatan akses</h2>
-          <p>
-            Klik salah satu role untuk mengisi kredensialnya, lalu tekan “Masuk ke CMS”.
-            Semua akun dapat diubah kata sandinya dari halaman Profil.
-          </p>
-          <div className="auth-demo__list">
-            {demoCredentials.map((account) => (
-              <button
-                key={account.email}
-                type="button"
-                className="auth-demo__item"
-                onClick={() => fillDemoAccount(account)}
-              >
-                <span>
-                  <strong>{getRoleLabel(account.role)}</strong>
-                  <small>
-                    {account.email} · {account.password}
-                  </small>
-                </span>
-                <span className="auth-demo__cta">Pakai akun</span>
-              </button>
-            ))}
-          </div>
-          <p className="auth-demo__note">
-            Catatan produksi: build ini menjalankan autentikasi di browser. Untuk
-            deployment publik sungguhan, hubungkan AuthService ke backend HTTPS dengan
-            sesi ber-cookie httpOnly.
-          </p>
+          {isDemo ? (
+            <>
+              <span className="auth-demo__badge">
+                <Sparkles size={15} aria-hidden="true" />
+                Mode demo lokal
+              </span>
+              <h2 id="auth-demo-title">Coba setiap tingkatan akses</h2>
+              <p>
+                Klik salah satu role untuk mengisi kredensialnya, lalu tekan “Masuk ke CMS”.
+                Semua akun dapat diubah kata sandinya dari halaman Profil.
+              </p>
+              <div className="auth-demo__list">
+                {demoCredentials.map((account) => (
+                  <button
+                    key={account.email}
+                    type="button"
+                    className="auth-demo__item"
+                    onClick={() => fillDemoAccount(account)}
+                  >
+                    <span>
+                      <strong>{getRoleLabel(account.role)}</strong>
+                      <small>
+                        {account.email} · {account.password}
+                      </small>
+                    </span>
+                    <span className="auth-demo__cta">Pakai akun</span>
+                  </button>
+                ))}
+              </div>
+              <p className="auth-demo__note">
+                Mode demo berjalan tanpa backend sehingga konten hanya tersimpan di browser ini.
+                Isi <code>VITE_SUPABASE_URL</code> dan <code>VITE_SUPABASE_ANON_KEY</code> untuk
+                mengaktifkan autentikasi, Postgres, dan Storage Supabase.
+              </p>
+            </>
+          ) : (
+            <>
+              <span className="auth-demo__badge">
+                <ShieldCheck size={15} aria-hidden="true" />
+                Autentikasi produksi aktif
+              </span>
+              <h2 id="auth-demo-title">Akses aman berbasis role</h2>
+              <p>
+                Kata sandi diverifikasi langsung oleh Supabase Auth dan tidak pernah disimpan di
+                browser. Sesi dikelola dengan token yang diperbarui otomatis, sementara hak akses
+                setiap role ditegakkan di server melalui Row Level Security.
+              </p>
+              <p className="auth-demo__note">
+                Lupa kata sandi atau butuh akun baru? Hubungi Super Admin agar akun Anda dibuatkan
+                melalui menu Pengguna. Setelah masuk, kata sandi dapat diubah dari halaman Profil.
+              </p>
+            </>
+          )}
         </aside>
       </main>
     </div>

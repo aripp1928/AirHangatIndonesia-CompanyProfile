@@ -85,7 +85,7 @@ export default function TestimonialsPage() {
 
   const closeDrawer = () => setDrawerOpen(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
     if (!form.name.trim()) nextErrors.name = 'Nama pelanggan wajib diisi.';
@@ -100,7 +100,7 @@ export default function TestimonialsPage() {
       return;
     }
     try {
-      service.upsertTestimonial({
+      await service.upsertTestimonial({
         ...form,
         id: editing?.id,
         name: form.name.trim(),
@@ -118,15 +118,15 @@ export default function TestimonialsPage() {
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleting) return;
     try {
-      service.deleteTestimonial(deleting.id);
+      await service.deleteTestimonial(deleting.id);
       toast(`Testimoni dari ${deleting.name} telah dihapus.`);
+      setDeleting(null);
     } catch (error) {
       toast(error.message || 'Gagal menghapus testimoni.', 'error');
     }
-    setDeleting(null);
   };
 
   return (

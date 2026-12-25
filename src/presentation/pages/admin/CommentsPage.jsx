@@ -11,6 +11,7 @@ import { usePageTitle } from '../../hooks/usePageTitle.js';
 import { useToast } from '../../hooks/useToast.js';
 import usePagination from '../../hooks/usePagination.js';
 import { formatDateTime } from '../../utils/format.js';
+import { appPath } from '../../utils/assetUrl.js';
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'Semua' },
@@ -73,9 +74,13 @@ export default function CommentsPage() {
 
   const pendingCount = comments.filter((comment) => comment.status === 'pending').length;
 
-  const moderate = (comment, status) => {
+  const [moderatingId, setModeratingId] = useState(null);
+
+  const moderate = async (comment, status) => {
+    if (moderatingId) return;
+    setModeratingId(comment.id);
     try {
-      service.moderateComment(comment.id, status);
+      await service.moderateComment(comment.id, status);
       toast(
         status === 'approved'
           ? `Komentar ${comment.authorName} telah disetujui.`
@@ -85,18 +90,20 @@ export default function CommentsPage() {
       );
     } catch (error) {
       toast(error.message || 'Gagal memoderasi komentar.', 'error');
+    } finally {
+      setModeratingId(null);
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleting) return;
     try {
-      service.deleteComment(deleting.id);
+      await service.deleteComment(deleting.id);
       toast('Komentar telah dihapus.');
+      setDeleting(null);
     } catch (error) {
       toast(error.message || 'Gagal menghapus komentar.', 'error');
     }
-    setDeleting(null);
   };
 
   const hasFilter = Boolean(query.trim()) || statusFilter !== 'all' || articleFilter !== 'all';
@@ -187,7 +194,7 @@ export default function CommentsPage() {
                     </div>
                     <a
                       className="comment-row__article"
-                      href={`/jurnal/${comment.articleSlug}`}
+                      href={appPath(`/jurnal/${comment.articleSlug}`)}
                       target="_blank"
                       rel="noreferrer"
                     >

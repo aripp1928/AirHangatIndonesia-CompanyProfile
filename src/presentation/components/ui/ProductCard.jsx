@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
 import RatingStars from './RatingStars.jsx';
@@ -37,7 +38,7 @@ export default function ProductCard({ product }) {
         <span className="product-card__arrow" aria-hidden="true">
           <ArrowUpRight size={18} />
         </span>
-        <img src={product.image} alt={product.name} loading="lazy" />
+        <img src={assetUrl(product.image)} alt={product.name} loading="lazy" />
       </div>
       <div className="product-card__body">
         <div className="product-card__meta">

@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { useContent } from '../../hooks/useContent.js';
 
 export default function BrandMarquee() {
@@ -18,7 +19,7 @@ export default function BrandMarquee() {
             <div className="brands-marquee__group" key={copy} aria-hidden={copy === 1}>
               {brands.map((brand) => (
                 <div className="brand-chip" key={`${copy}-${brand.id}`}>
-                  <img src={brand.logo} alt={copy === 0 ? brand.name : ''} loading="lazy" />
+                  <img src={assetUrl(brand.logo)} alt={copy === 0 ? brand.name : ''} loading="lazy" />
                 </div>
               ))}
             </div>

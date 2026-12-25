@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Copy,
@@ -22,7 +23,6 @@ import { useAuth } from '../../hooks/useAuth.js';
 import { usePageTitle } from '../../hooks/usePageTitle.js';
 import { useToast } from '../../hooks/useToast.js';
 import usePagination from '../../hooks/usePagination.js';
-import { fileToCompressedDataUrl } from '../../utils/image.js';
 import { formatDate } from '../../utils/format.js';
 
 const SOURCE_LABELS = {
@@ -120,13 +120,10 @@ export default function MediaPage() {
     if (!file) return;
     setBusy(true);
     try {
-      const dataUrl = await fileToCompressedDataUrl(file);
-      service.upsertMedia({
+      await service.uploadMedia(file, {
         name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Gambar unggahan',
-        url: dataUrl,
         alt: '',
         category: 'Unggahan',
-        source: 'upload',
       });
       toast(`Gambar "${file.name}" berhasil masuk ke media library.`);
     } catch (error) {
@@ -136,16 +133,18 @@ export default function MediaPage() {
     }
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (busy) return;
     const nextErrors = {};
     if (!form.name.trim()) nextErrors.name = 'Nama media wajib diisi.';
     if (!form.url.trim()) nextErrors.url = 'URL media wajib diisi.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
+    setBusy(true);
     try {
-      service.upsertMedia({
+      await service.upsertMedia({
         ...form,
         id: editing?.id,
         name: form.name.trim(),
@@ -157,29 +156,32 @@ export default function MediaPage() {
       setDrawerOpen(false);
     } catch (error) {
       toast(error.message || 'Gagal menyimpan media.', 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleCopy = async (asset) => {
     try {
-      await navigator.clipboard.writeText(
-        asset.url.startsWith('data:') ? `${window.location.origin}${asset.url}` : asset.url,
-      );
+      const resolved = asset.url.startsWith('data:')
+        ? asset.url
+        : new URL(assetUrl(asset.url), window.location.origin).href;
+      await navigator.clipboard.writeText(resolved);
       toast('URL media disalin ke clipboard.');
     } catch {
       toast('URL media tidak dapat disalin otomatis.', 'error');
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleting) return;
     try {
-      service.deleteMedia(deleting.id);
+      await service.deleteMedia(deleting.id);
       toast(`Media "${deleting.name}" telah dihapus dari library.`);
+      setDeleting(null);
     } catch (error) {
       toast(error.message || 'Gagal menghapus media.', 'error');
     }
-    setDeleting(null);
   };
 
   const hasFilter = Boolean(query.trim()) || categoryFilter !== 'all' || sourceFilter !== 'all';
@@ -289,7 +291,7 @@ export default function MediaPage() {
                 <article key={asset.id} className="media-card">
                   <div className="media-card__thumb">
                     {asset.url ? (
-                      <img src={asset.url} alt={asset.alt || asset.name} loading="lazy" />
+                      <img src={assetUrl(asset.url)} alt={asset.alt || asset.name} loading="lazy" />
                     ) : (
                       <ImageOff size={26} aria-hidden="true" />
                     )}
@@ -361,8 +363,8 @@ export default function MediaPage() {
             <button type="button" className="btn btn--ghost-dark btn--md" onClick={() => setDrawerOpen(false)}>
               Batal
             </button>
-            <button type="submit" form="media-form" className="btn btn--primary btn--md">
-              {editing ? 'Simpan perubahan' : 'Tambahkan media'}
+            <button type="submit" form="media-form" className="btn btn--primary btn--md" disabled={busy}>
+              {busy ? 'Menyimpan…' : editing ? 'Simpan perubahan' : 'Tambahkan media'}
             </button>
           </>
         }

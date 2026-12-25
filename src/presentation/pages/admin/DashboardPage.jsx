@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -373,7 +374,7 @@ export default function DashboardPage() {
               <ul className="dash-articles">
                 {recentArticles.map((article) => (
                   <li key={article.id}>
-                    <img src={article.image} alt="" loading="lazy" />
+                    <img src={assetUrl(article.image)} alt="" loading="lazy" />
                     <div>
                       <strong>{article.title}</strong>
                       <span>{article.category}</span>
@@ -556,7 +557,7 @@ export default function DashboardPage() {
               <ul className="dash-articles">
                 {recentArticles.map((article) => (
                   <li key={article.id}>
-                    <img src={article.image} alt="" loading="lazy" />
+                    <img src={assetUrl(article.image)} alt="" loading="lazy" />
                     <div>
                       <strong>{article.title}</strong>
                       <span>{article.category}</span>

@@ -1,3 +1,4 @@
+﻿import { assetUrl } from '../../utils/assetUrl.js';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Clock, Search, SearchX, X } from 'lucide-react';
@@ -8,13 +9,18 @@ import Button from '../../components/ui/Button.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import CtaBanner from '../../components/public/CtaBanner.jsx';
 import { useContent } from '../../hooks/useContent.js';
-import { usePageTitle } from '../../hooks/usePageTitle.js';
+import { usePageSeo } from '../../hooks/usePageSeo.js';
 import { formatDate } from '../../utils/format.js';
 import { isContentVisible } from '../../../domain/content.js';
 
 export default function JournalPage() {
-  usePageTitle('Jurnal');
   const { state } = useContent();
+  usePageSeo({
+    title: 'Jurnal',
+    description: 'Artikel, panduan, dan tips hemat energi seputar water heater, filter air, panel surya, dan perawatan instalasi dari tim Air Hangat Indonesia.',
+    path: '/jurnal',
+    jsonLd: [{ '@type': 'Blog', name: 'Jurnal Air Hangat Indonesia' }],
+  });
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
 
@@ -125,7 +131,7 @@ export default function JournalPage() {
                   className="featured-article__media"
                   aria-label={featured.title}
                 >
-                  <img src={featured.image} alt={featured.title} />
+                  <img src={assetUrl(featured.image)} alt={featured.title} />
                   <span className="featured-article__label">Artikel unggulan</span>
                 </Link>
                 <div className="featured-article__body">
