@@ -139,7 +139,11 @@ function absoluteAsset(value, fallback = '/images/logo/ahi-logo.png') {
 }
 
 function absolutePage(cleanPath) {
-  return cleanPath ? `${siteUrl}/${cleanPath}` : `${siteUrl}/`;
+  const clean = String(cleanPath ?? '').replace(/^\/+|\/+$/g, '');
+  if (!clean) return `${siteUrl}/`;
+  // GitHub Pages menyajikan rute folder dengan trailing slash (mis. /produk/).
+  // Samakan canonical & sitemap dengan URL final agar tidak melewati redirect 301.
+  return `${siteUrl}/${clean}${/\.[a-z0-9]+$/i.test(clean) ? '' : '/'}`;
 }
 
 function buildJsonLd() {

@@ -85,8 +85,12 @@ export function usePageSeo({
   const siteName = settings.siteName || DEFAULT_SITE_NAME;
   const siteUrl = resolveSiteUrl(settings);
   const pagePath = path ?? location.pathname ?? '/';
-  const canonical = `${siteUrl}${pagePath.startsWith('/') ? pagePath : `/${pagePath}`}`.replace(/\/+$/, '') || siteUrl;
-  const finalCanonical = pagePath === '/' ? `${siteUrl}/` : canonical;
+  const cleanPath = String(pagePath ?? '/').replace(/^\/+|\/+$/g, '');
+  // Samakan dengan URL final GitHub Pages: rute non-root memakai trailing slash.
+  const hasFileExtension = /\.[a-z0-9]+$/i.test(cleanPath);
+  const finalCanonical = cleanPath
+    ? `${siteUrl}/${cleanPath}${hasFileExtension ? '' : '/'}`
+    : `${siteUrl}/`;
 
   const fullTitle = title ? `${title} — ${siteName}` : (seo.title || `${siteName} — ${settings.tagline || ''}`).trim();
   const metaDescription = String(description || seo.description || settings.description || '').trim();
