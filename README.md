@@ -125,9 +125,10 @@ Catatan seed:
 
 ### 4. Deploy ke GitHub Pages
 Workflow `.github/workflows/deploy.yml` berjalan setiap push ke `main` (atau manual dari tab Actions):
-1. Set **Repository variables/secrets**:
-   - Secrets: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+1. Set **Repository variables/secrets** (opsional, menimpa nilai fallback):
+   - Secrets: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (atau variables dengan nama sama)
    - Variable opsional: `VITE_SEO_SITE_URL` (override URL kanonis saat build)
+   - Workflow menyertakan fallback URL + anon key proyek publik, sehingga build tetap terhubung ke Supabase tanpa konfigurasi tambahan.
 2. Set **Settings → Pages → Source: GitHub Actions**.
 3. Workflow menjalankan `npm ci` → `npm run build` → `node scripts/prepare-pages.mjs` → unggah `dist/`.
 
@@ -267,7 +268,7 @@ Alih rute: `/shop → /produk`, `/jasa-servis → /layanan`, `/blog → /jurnal`
 - **Sesi** divalidasi ulang berkala dan saat tab kembali fokus; akun nonaktif/terhapus langsung keluar.
 - **Upload media** dibatasi 5 MB dan tipe gambar `webp/jpeg/png/gif/svg`; objek disimpan di folder UUID milik pengunggah.
 - **Error boundary & bootstrap gate** menampilkan status memuat/error yang ramah dan tombol coba lagi.
-- **Rahasia** disimpan di GitHub Actions secrets / `.env` lokal (di-ignore), bukan di repo.
+- **Rahasia** (service role, password, access token) hanya di `.env` lokal / Supabase secrets, tidak pernah di-commit. `VITE_SUPABASE_ANON_KEY` bersifat publik (dibatasi RLS) dan memang ikut ke bundle browser.
 - `index.html` dan `public/robots.txt` + `public/sitemap.xml` berisi default deploy; `scripts/prepare-pages.mjs` menimpanya saat build sesuai data Supabase/seed.
 
 ---
