@@ -1,0 +1,152 @@
+/* ==========================================================================
+   Design tokens — blue energy + magenta accent (mengikuti root palette)
+   ========================================================================== */
+
+:root {
+  /* Brand root palette */
+  --primary: #005cb9;
+  --primary-hover: #004a94;
+  --secondary: #009fe3;
+  --secondary-hover: #007fb8;
+  --accent: #e6007e;
+  --accent-strong: #c00068;
+  --accent-hover: #c00068;
+  --accent-soft: #fce4f1;
+  --accent-contrast: #ffffff;
+  --white: #ffffff;
+  --background: #f0f8ff;
+  --text-primary: #172b4d;
+  --text-secondary: #64748b;
+  --border: #dce7f0;
+  --gradient: linear-gradient(135deg, #005cb9, #009fe3);
+
+  --primary-soft: #e1eefb;
+  --secondary-soft: #dff4fe;
+
+  /* Semantic aliases used across the UI */
+  --cream: #f0f8ff;
+  --cream-deep: #e4f1fc;
+  --sand: #d7e9f8;
+  --paper: #ffffff;
+  --ink: #172b4d;
+  --ink-deep: #0b2140;
+  --ink-soft: #24406b;
+  --muted: #64748b;
+  --muted-soft: #8fa1b8;
+  --line: #dce7f0;
+  --line-soft: #eaf2f9;
+
+  /* Supporting hues */
+  --gold: #f2a93b;
+  --aqua: #009fe3;
+  --sage: #0f7a53;
+  --whatsapp: #1faa59;
+  --whatsapp-strong: #178a48;
+  --danger: #c0392b;
+  --danger-soft: #fdecea;
+  --success: #1f8a5b;
+  --success-soft: #e2f3ea;
+
+  /* Typography */
+  --font-display: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
+  --font-body: 'DM Sans Variable', 'DM Sans', 'Segoe UI', sans-serif;
+  --font-serif: 'Instrument Serif', 'Georgia', 'Times New Roman', serif;
+
+  /* Layout */
+  --container: 1220px;
+  --gutter: clamp(20px, 4.5vw, 40px);
+  --section-y: clamp(64px, 8vw, 112px);
+  --header-h: 78px;
+
+  /* Radii */
+  --r-sm: 12px;
+  --r-md: 18px;
+  --r-lg: 26px;
+  --r-xl: 34px;
+  --r-pill: 999px;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(23, 43, 77, 0.06);
+  --shadow-sm: 0 6px 18px -6px rgba(23, 43, 77, 0.12);
+  --shadow-md: 0 18px 40px -18px rgba(11, 33, 64, 0.26);
+  --shadow-lg: 0 34px 70px -28px rgba(11, 33, 64, 0.42);
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --t-fast: 160ms var(--ease-soft);
+  --t-base: 280ms var(--ease);
+  --t-slow: 620ms var(--ease);
+
+  /* Tones (default = stone) */
+  --tone-bg: linear-gradient(150deg, #f4f8fc, #e2ebf4);
+  --tone-soft: #eef4fa;
+  --tone-ink: #475569;
+  --tone-solid: #7c8da3;
+  --tone-solid-2: #a9b8ca;
+  --tone-border: #d3deeb;
+}
+
+/* ── Tone palettes ──────────────────────────────────────────────────────── */
+.tone-sun {
+  --tone-bg: linear-gradient(155deg, #eaf6ff 0%, #cfe9ff 58%, #aedaff 100%);
+  --tone-soft: #e1f1ff;
+  --tone-ink: #0b5aa8;
+  --tone-solid: #009fe3;
+  --tone-solid-2: #6cc8f5;
+  --tone-border: #b8ddfa;
+}
+
+.tone-aqua {
+  --tone-bg: linear-gradient(155deg, #e8f3fe 0%, #cbe5fc 58%, #aad4f8 100%);
+  --tone-soft: #dcecfb;
+  --tone-ink: #0a4f96;
+  --tone-solid: #005cb9;
+  --tone-solid-2: #5ca8e8;
+  --tone-border: #aed4f3;
+}
+
+.tone-sage {
+  --tone-bg: linear-gradient(155deg, #e7f8fb 0%, #c8edf4 58%, #a4dfea 100%);
+  --tone-soft: #d9f1f7;
+  --tone-ink: #0b6475;
+  --tone-solid: #009fe3;
+  --tone-solid-2: #6bcde6;
+  --tone-border: #a9dde8;
+}
+
+.tone-sky {
+  --tone-bg: linear-gradient(155deg, #edf2ff 0%, #d4e2ff 58%, #b8cefd 100%);
+  --tone-soft: #dfe8fc;
+  --tone-ink: #1e40a0;
+  --tone-solid: #3366cc;
+  --tone-solid-2: #7fa3ea;
+  --tone-border: #b9ccf3;
+}
+
+.tone-stone {
+  --tone-bg: linear-gradient(155deg, #f4f8fc 0%, #e6eef6 58%, #d5e0ec 100%);
+  --tone-soft: #eef4fa;
+  --tone-ink: #475569;
+  --tone-solid: #7c8da3;
+  --tone-solid-2: #a9b8ca;
+  --tone-border: #d3deeb;
+}
+
+.tone-clay {
+  --tone-bg: linear-gradient(155deg, #fff0f8 0%, #fdd9eb 58%, #f9bcd9 100%);
+  --tone-soft: #fce0ef;
+  --tone-ink: #9c0f5d;
+  --tone-solid: #e6007e;
+  --tone-solid-2: #f26bad;
+  --tone-border: #f4c4dc;
+}
+
+.tone-rose {
+  --tone-bg: linear-gradient(155deg, #fdf1f7 0%, #fadcec 58%, #f5c2dd 100%);
+  --tone-soft: #fbe3f0;
+  --tone-ink: #9d245e;
+  --tone-solid: #d6428a;
+  --tone-solid-2: #ec93bc;
+  --tone-border: #f2c9df;
+}
