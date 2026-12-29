@@ -1,0 +1,6 @@
+# Rute lama situs diarahkan permanen ke rute baru di Cloudflare.
+/shop /produk/ 301
+/jasa-servis /layanan/ 301
+/blog /jurnal/ 301
+/kontak-kami /kontak/ 301
+/privacy-policy /kebijakan-privasi/ 301

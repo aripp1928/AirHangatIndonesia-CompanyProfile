@@ -1,6 +1,6 @@
 ﻿# Air Hangat Indonesia — Company Profile & CMS
 
-Situs **company profile + content management system (CMS)** produksi untuk **PT Air Hangat Indonesia**. Dibangun dengan **React 19 + Vite 8** di sisi frontend dan **Supabase** (Auth, Postgres + Row Level Security, Storage) sebagai backend, lalu dideploy ke **GitHub Pages**.
+Situs **company profile + content management system (CMS)** produksi untuk **PT Air Hangat Indonesia**. Dibangun dengan **React 19 + Vite 8** di sisi frontend, **Cloudflare Workers + Static Assets** sebagai lapisan hosting/edge, dan **Supabase** (Auth, Postgres + Row Level Security, Storage) sebagai backend data. Deployment utama: **Cloudflare**; deployment lama **GitHub Pages** tetap tersedia sebagai fallback/arsip.
 
 Aplikasi berjalan dalam dua mode yang ditentukan otomatis dari environment:
 
@@ -38,16 +38,16 @@ Aplikasi berjalan dalam dua mode yang ditentukan otomatis dari environment:
 - **Konten lengkap** — Produk, Kategori, Layanan, Testimoni, Jurnal, Hero & Beranda, Tentang Kami.
 - **Pesan Masuk & Komentar** — kotak masuk dua panel, cari/filter, tandai dibaca, balas email/WhatsApp/telepon; moderasi komentar (setujui/tolak/antrean/hapus).
 - **Media Library** — unggah gambar (dikompres otomatis ke WebP di browser, maks. 5 MB) ke Supabase Storage `media/<user-id>/<file>`, salin URL publik, atau pilih galeri aset bawaan.
-- **Pengguna** — buat/ubah/nonaktifkan/hapus akun, atur peran, atur ulang kata sandi lewat Edge Function `admin-users` (service role tidak pernah menyentuh browser). Super Admin aktif terakhir dilindungi.
+- **Pengguna** - buat/ubah/nonaktifkan/hapus akun, atur peran, atur ulang kata sandi lewat Edge Function `admin-users` (di Cloudflare melalui proxy same-origin `/api/admin-users`; service role tidak pernah menyentuh browser). Super Admin aktif terakhir dilindungi.
 - **Log Aktivitas & Revisi Konten** — audit aksi penting (login, CRUD, publikasi, pengguna, pengaturan) plus riwayat revisi otomatis di Postgres.
 - **Pengaturan Situs & SEO** — identitas, tema, kontak, media sosial, marketplace, dan SEO (lihat bagian SEO).
 
 ### SEO
 - **Pengaturan SEO di CMS** (`/admin/pengaturan`): meta title, meta description, keywords, URL kanonis situs, gambar Open Graph/Twitter, akun Twitter/X, kode verifikasi Google Search Console, dan saklar **izinkan indeks mesin pencari** — dilengkapi pratinjau hasil pencarian.
 - **Runtime** (`usePageSeo`) — setiap halaman publik memperbarui `title`, meta description/keywords, canonical, Open Graph, Twitter Card, robots, Google verification, dan JSON-LD (Organization, WebSite, BreadcrumbList, Product, Article) dari `settings.seo` + data halaman.
-- **Build-time** (`scripts/prepare-pages.mjs`) — menulis blok SEO statis per rute (penting untuk crawler/WhatsApp), `sitemap.xml`, `robots.txt` (mengikuti `allowIndexing`), folder HTML per rute, `404.html`, dan `.nojekyll`. Jika env Supabase tersedia saat build, script membaca settings/artikel/produk terbaru dari Supabase; jika tidak, memakai data seed.
+- **Build-time** (`scripts/prepare-pages.mjs`) - menulis blok SEO statis per rute (penting untuk crawler/WhatsApp), `sitemap.xml`, `robots.txt` (mengikuti `allowIndexing`), folder HTML per rute, `404.html`, dan `.nojekyll`. Jika env Supabase tersedia saat build, script membaca settings/artikel/produk terbaru dari Supabase; jika tidak, memakai data seed. HTML per rute ditulis sebagai `<rute>/index.html` sehingga cocok dengan `html_handling: auto-trailing-slash` di Cloudflare.
 - **Noindex** untuk seluruh halaman `/admin`, `/login`, dan 404.
-- Domain kanonis diatur dari `settings.seo.siteUrl` (default: `https://aripp1928.github.io/AirHangatIndonesia-CompanyProfile`).
+- Domain kanonis diatur dari `settings.seo.siteUrl` di CMS (default seed masih URL GitHub Pages; setelah pindah ke Cloudflare, ubah ke URL final Cloudflare).
 
 ---
 
@@ -55,6 +55,7 @@ Aplikasi berjalan dalam dua mode yang ditentukan otomatis dari environment:
 
 - **React 19** + **Vite 8** (route publik & admin di-*code-split*, vendor dipecah per chunk)
 - **React Router 7** (nested routes, `basename` mengikuti `VITE_BASE_PATH`)
+- **Cloudflare Workers + Static Assets** (`wrangler.jsonc`, `worker/index.js`, `public/_headers`, `public/_redirects`)
 - **Supabase**: `@supabase/supabase-js` (Auth, Postgres + RLS, Storage, Edge Function Deno)
 - **Lucide React** untuk ikon, **CSS murni** dengan design tokens & variabel tema
 - **Fontsource**: Plus Jakarta Sans, DM Sans, Instrument Serif
@@ -70,11 +71,14 @@ cp .env.example .env      # Windows PowerShell: Copy-Item .env.example .env
 npm run dev               # http://localhost:5173 (mode demo jika env Supabase kosong)
 npm run lint              # pemeriksaan kualitas kode
 npm run build             # build produksi ke dist/ (subpath GitHub Pages)
-npm run build:pages       # build + siapkan rute SPA, SEO statis, sitemap, robots
+npm run build:pages       # build + siapkan rute SPA, SEO statis, sitemap, robots (GitHub Pages)
+npm run build:cloudflare  # build root `/` + route SEO + endpoint /api/admin-users (Cloudflare)
 npm run preview           # pratinjau build di http://localhost:4173/AirHangatIndonesia-CompanyProfile/
+npm run preview:cloudflare # pratinjau Worker + static assets secara lokal (wrangler dev)
+npm run deploy:cloudflare # build Cloudflare lalu wrangler deploy (butuh login/token)
 ```
 
-> `npm run dev` selalu berjalan di root (`/`). Build & preview default ke subpath `/AirHangatIndonesia-CompanyProfile/`; set `VITE_BASE_PATH=/` untuk root/custom domain.
+> `npm run dev` selalu berjalan di root (`/`). Build GitHub Pages memakai subpath `/AirHangatIndonesia-CompanyProfile/`; `build:cloudflare` otomatis memaksa `VITE_BASE_PATH=/` agar situs dilayani di root Worker/domain.
 
 ---
 
@@ -123,22 +127,43 @@ Catatan seed:
 - Akun tambahan (`SEED_EXTRA_ACCOUNTS=true`) memakai kata sandi demo default bila env password tidak diisi — ganti setelah login pertama.
 - Service role **hanya** dipakai script seed dan Edge Function, tidak pernah masuk bundle frontend.
 
-### 4. Deploy ke GitHub Pages
+### 4. Deploy ke Cloudflare Workers + Static Assets (utama, paket gratis)
+Arsitektur: **Cloudflare Workers** menyajikan aset statis `dist/` sekaligus endpoint edge same-origin; **Supabase** tetap menyimpan Auth, Postgres (RLS), Storage, dan Edge Function `admin-users`.
+
+Endpoint edge di `worker/index.js`:
+- `GET /api/health` - status runtime dan konfigurasi Supabase (tanpa rahasia).
+- `POST /api/admin-users` - proxy terautentikasi ke Supabase Edge Function `admin-users`; hanya meneruskan JWT pengguna, tidak menyimpan service role key. Frontend memakai endpoint ini bila `VITE_ADMIN_USERS_ENDPOINT=/api/admin-users` (diatur otomatis oleh `build:cloudflare`).
+
+Langkah deploy (setelah disetujui):
+```bash
+npx wrangler login                 # atau set CLOUDFLARE_API_TOKEN di environment
+npm run build:cloudflare           # build root `/` + prepare-pages + _headers/_redirects ke dist/
+npm run preview:cloudflare         # opsional: uji lokal Worker + static assets
+npm run deploy:cloudflare          # build lalu deploy Worker `air-hangat-indonesia`
+```
+- Env build yang dibutuhkan: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (ambil dari `.env` lokal atau env CI). Opsional: `VITE_SEO_SITE_URL` untuk override URL kanonis saat build.
+- `wrangler.jsonc` memakai `assets.html_handling: auto-trailing-slash` (sesuai canonical bertrailing slash), `not_found_handling: 404-page` (memakai `404.html`), dan `run_worker_first: ["/api/*"]`.
+- Setelah URL final diketahui (`https://air-hangat-indonesia.<subdomain>.workers.dev` atau custom domain), ubah **site URL** di `/admin/pengaturan` -> Pengaturan SEO ke URL final, lalu deploy ulang agar canonical, `sitemap.xml`, dan `robots.txt` konsisten. Atur juga **Supabase Auth Site URL / Redirect URLs** ke domain Cloudflare.
+- Karena origin berubah, pengguna CMS perlu login ulang sekali di domain baru (sesi lama tersimpan per-origin).
+- Custom domain: tambahkan domain lewat dashboard **Workers & Pages -> air-hangat-indonesia -> Settings -> Domains & Routes** (atau `routes` di `wrangler.jsonc`), aktifkan SSL gratis, lalu set `VITE_SEO_SITE_URL=https://domain-anda` dan perbarui Pengaturan SEO.
+
+### 5. Deploy ke GitHub Pages (fallback/arsip)
 Workflow `.github/workflows/deploy.yml` berjalan setiap push ke `main` (atau manual dari tab Actions):
 1. Set **Repository variables/secrets** (opsional, menimpa nilai fallback):
    - Secrets: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (atau variables dengan nama sama)
    - Variable opsional: `VITE_SEO_SITE_URL` (override URL kanonis saat build)
    - Workflow menyertakan fallback URL + anon key proyek publik, sehingga build tetap terhubung ke Supabase tanpa konfigurasi tambahan.
-2. Set **Settings → Pages → Source: GitHub Actions**.
-3. Workflow menjalankan `npm ci` → `npm run build` → `node scripts/prepare-pages.mjs` → unggah `dist/`.
+2. Set **Settings -> Pages -> Source: GitHub Actions**.
+3. Workflow menjalankan `npm ci` -> `npm run build` -> `node scripts/prepare-pages.mjs` -> unggah `dist/`.
 
-- **URL publik:** https://aripp1928.github.io/AirHangatIndonesia-CompanyProfile/
+- **URL publik lama:** https://aripp1928.github.io/AirHangatIndonesia-CompanyProfile/
 - **Repo:** https://github.com/aripp1928/AirHangatIndonesia-CompanyProfile
 
+Catatan: build GitHub Pages tetap memakai subpath `/AirHangatIndonesia-CompanyProfile/` dan memanggil Edge Function `admin-users` langsung dari browser. Jangan hapus workflow ini sebelum situs Cloudflare terverifikasi live.
+
 ### Custom domain
-1. Set `VITE_BASE_PATH: /` di `.github/workflows/deploy.yml`.
-2. Tambahkan file `public/CNAME` berisi domain (mis. `airhangatindonesia.com`) dan atur DNS ke GitHub Pages.
-3. Ubah **site URL** di `/admin/pengaturan` → Pengaturan SEO ke `https://domain-anda`, lalu push ulang agar `sitemap.xml`/`robots.txt` mengikuti domain baru.
+1. Untuk Cloudflare, atur di dashboard Workers & Pages lalu set `VITE_SEO_SITE_URL`/Pengaturan SEO ke `https://domain-anda`.
+2. Untuk GitHub Pages (opsional): set `VITE_BASE_PATH: /` di `.github/workflows/deploy.yml`, tambahkan `public/CNAME` berisi domain, dan ubah Pengaturan SEO.
 
 ---
 
@@ -150,7 +175,9 @@ Workflow `.github/workflows/deploy.yml` berjalan setiap push ke `main` (atau man
 | `VITE_SUPABASE_ANON_KEY` | Frontend, prepare-pages | Produksi | Anon public key (aman di browser, dilindungi RLS) |
 | `VITE_BASE_PATH` | Vite build | Tidak | Default build `/AirHangatIndonesia-CompanyProfile/`; `npm run dev` tetap `/` |
 | `VITE_SEO_SITE_URL` | prepare-pages | Tidak | Override URL kanonis untuk sitemap/robots/HTML statis |
-| `SUPABASE_URL` | Script seed | Seed | Alternatif `VITE_SUPABASE_URL` |
+| `VITE_ADMIN_USERS_ENDPOINT` | Frontend | Tidak | Bila diisi (mis. `/api/admin-users`), manajemen pengguna lewat endpoint edge same-origin; kosong = langsung Supabase Edge Function |
+| `CLOUDFLARE_BASE_PATH` | `build:cloudflare` | Tidak | Override base path Cloudflare (default `/`) |
+| `SUPABASE_URL` | Script seed, Worker var (`wrangler.jsonc`) | Seed / Worker | Alternatif `VITE_SUPABASE_URL`; di Worker dipakai untuk proxy `/api/admin-users` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Script seed | Seed | **Rahasia** — jangan beri prefix `VITE_` |
 | `SEED_SUPER_ADMIN_EMAIL` / `SEED_SUPER_ADMIN_PASSWORD` | Script seed | Seed | Akun super admin awal (password min. 8 karakter) |
 | `SEED_EXTRA_ACCOUNTS` | Script seed | Tidak | `true` untuk membuat akun admin/editor/subscriber |
@@ -195,11 +222,17 @@ src/
   App.jsx, main.jsx
 scripts/
   prepare-pages.mjs       # Rute SPA, SEO statis, sitemap, robots, 404.html
+  build-cloudflare.mjs    # Build root `/` + endpoint /api/admin-users untuk Cloudflare
   seed-supabase.mjs       # Seed Postgres + Auth dari seedContent/seedUsers
+worker/
+  index.js                # Cloudflare Worker: /api/health, proxy /api/admin-users, fallback aset
+public/
+  _headers, _redirects    # Header keamanan/cache + redirect 301 rute lama (Cloudflare)
 supabase/
   migrations/0001_schema.sql … 0005_fix_profiles_grant.sql
   functions/admin-users/index.ts
   config.toml
+wrangler.jsonc            # Cloudflare Workers + Static Assets (paket gratis)
 ```
 
 Alur data: `presentation → application → domain (port) ← infrastructure (Supabase/Local adapter)`. Presentasi tidak pernah menyentuh Supabase/`localStorage` secara langsung. 
@@ -264,7 +297,7 @@ Alih rute: `/shop → /produk`, `/jasa-servis → /layanan`, `/blog → /jurnal`
 ## Keamanan & Operasional
 
 - **Anon key hanya untuk browser** dan seluruh akses data dibatasi RLS (`0002_rls.sql`); tidak ada data sensitif yang bisa diakses tanpa hak.
-- **Service role** hanya di script seed lokal dan Edge Function `admin-users`; tidak ada env `VITE_*` rahasia.
+- **Service role** hanya di script seed lokal, Edge Function `admin-users` (Supabase secret), dan tidak pernah di browser/Worker. Worker Cloudflare hanya mem-proxy JWT pengguna. Tidak ada env `VITE_*` rahasia; `.env.example` hanya berisi placeholder.
 - **Sesi** divalidasi ulang berkala dan saat tab kembali fokus; akun nonaktif/terhapus langsung keluar.
 - **Upload media** dibatasi 5 MB dan tipe gambar `webp/jpeg/png/gif/svg`; objek disimpan di folder UUID milik pengunggah.
 - **Error boundary & bootstrap gate** menampilkan status memuat/error yang ramah dan tombol coba lagi.

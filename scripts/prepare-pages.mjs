@@ -421,5 +421,5 @@ if (allowIndexing) {
 writeFileSync(join(dist, 'robots.txt'), `${robotsLines.join('\n')}\n`);
 
 console.log(
-  `GitHub Pages siap: base ${basePath}, ${written} halaman rute, sitemap.xml (${sitemapEntries.length} URL), robots.txt (indexing: ${allowIndexing ? 'on' : 'off'}), 404.html, .nojekyll.`,
+  `Situs siap: base ${basePath}, ${written} halaman rute, sitemap.xml (${sitemapEntries.length} URL), robots.txt (indexing: ${allowIndexing ? 'on' : 'off'}), 404.html, .nojekyll.`,
 );

@@ -81,6 +81,9 @@ export const supabaseConfigured = Boolean(
   url && anonKey && /^https?:\/\//i.test(url) && hasBrowserStorage,
 );
 
+/** Anon key publik untuk header `apikey` saat memanggil endpoint edge same-origin. */
+export const supabaseAnonKey = anonKey;
+
 export const rememberStorage = supabaseConfigured ? createRememberStorage() : null;
 
 export const supabase = supabaseConfigured

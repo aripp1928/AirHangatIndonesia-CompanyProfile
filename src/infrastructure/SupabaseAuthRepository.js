@@ -1,7 +1,9 @@
 import { AuthRepository } from '../domain/AuthRepository.js';
 import { normalizeEmail } from '../domain/rbac.js';
-import { rememberStorage, supabase } from './supabaseClient.js';
+import { rememberStorage, supabase, supabaseAnonKey } from './supabaseClient.js';
 import { friendlyAuthError, friendlyError } from './supabaseErrors.js';
+
+const ADMIN_USERS_ENDPOINT = String(import.meta.env.VITE_ADMIN_USERS_ENDPOINT ?? '').trim();
 
 function mapProfile(row) {
   if (!row) return null;
@@ -159,8 +161,43 @@ export class SupabaseAuthRepository extends AuthRepository {
   }
 
   async #invokeAdminUsers(action, payload) {
+    const body = { action, payload };
+
+    // Jalur Cloudflare: endpoint same-origin /api/admin-users (Worker mem-proxy
+    // ke Supabase Edge Function dengan JWT pengguna). Tanpa env ini, panggil
+    // Supabase Edge Function langsung seperti pada deployment GitHub Pages.
+    if (ADMIN_USERS_ENDPOINT) {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw new Error(friendlyAuthError(sessionError));
+      const token = sessionData?.session?.access_token;
+      if (!token) throw new Error('Sesi tidak ditemukan. Silakan masuk kembali.');
+
+      const headers = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+      if (supabaseAnonKey) headers.apikey = supabaseAnonKey;
+
+      let response;
+      try {
+        response = await fetch(ADMIN_USERS_ENDPOINT, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(body),
+        });
+      } catch {
+        throw new Error('Layanan pengguna tidak dapat dihubungi. Periksa koneksi Anda lalu coba lagi.');
+      }
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok || data?.error) {
+        throw new Error(data?.error || `Operasi akun gagal diproses (HTTP ${response.status}).`);
+      }
+      return data;
+    }
+
     const { data, error } = await supabase.functions.invoke('admin-users', {
-      body: { action, payload },
+      body,
     });
     if (error) throw await extractFunctionError(error);
     if (data?.error) throw new Error(data.error);
