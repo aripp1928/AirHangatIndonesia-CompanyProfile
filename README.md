@@ -143,7 +143,7 @@ npm run deploy:cloudflare          # build lalu deploy Worker `air-hangat-indone
 ```
 - Env build yang dibutuhkan: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (ambil dari `.env` lokal atau env CI). Opsional: `VITE_SEO_SITE_URL` untuk override URL kanonis saat build.
 - `wrangler.jsonc` memakai `assets.html_handling: auto-trailing-slash` (sesuai canonical bertrailing slash), `not_found_handling: 404-page` (memakai `404.html`), dan `run_worker_first: ["/api/*"]`.
-- Setelah URL final diketahui (`https://air-hangat-indonesia.<subdomain>.workers.dev` atau custom domain), ubah **site URL** di `/admin/pengaturan` -> Pengaturan SEO ke URL final, lalu deploy ulang agar canonical, `sitemap.xml`, dan `robots.txt` konsisten. Atur juga **Supabase Auth Site URL / Redirect URLs** ke domain Cloudflare.
+- URL produksi aktif: **https://air-hangat-indonesia.airhangatindonesia.workers.dev** (paket gratis). **Site URL** di `/admin/pengaturan` -> Pengaturan SEO dan **Supabase Auth Site URL / Redirect URLs** sudah diarahkan ke URL ini (GitHub Pages dan localhost tetap diizinkan). Jika memakai custom domain, ubah keduanya lalu deploy ulang agar canonical, `sitemap.xml`, dan `robots.txt` konsisten.
 - Karena origin berubah, pengguna CMS perlu login ulang sekali di domain baru (sesi lama tersimpan per-origin).
 - Custom domain: tambahkan domain lewat dashboard **Workers & Pages -> air-hangat-indonesia -> Settings -> Domains & Routes** (atau `routes` di `wrangler.jsonc`), aktifkan SSL gratis, lalu set `VITE_SEO_SITE_URL=https://domain-anda` dan perbarui Pengaturan SEO.
 
