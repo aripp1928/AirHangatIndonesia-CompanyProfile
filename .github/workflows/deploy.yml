@@ -20,10 +20,10 @@ jobs:
     env:
       # Subpath repo GitHub Pages. Ganti ke `/` bila memakai custom domain.
       VITE_BASE_PATH: /AirHangatIndonesia-CompanyProfile/
-      # Nilai fallback adalah URL + anon key publik (sudah pasti tampil di bundle browser).
+      # Nilai fallback adalah URL + publishable key publik (aman tampil di bundle browser).
       # Bisa ditimpa lewat Settings > Secrets and variables > Actions.
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL || 'https://dhgfpgebisfrrjxajwzf.supabase.co' }}
-      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRoZ2ZwZ2ViaXNmcnJqeGFqd3pmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyMzIzMDUsImV4cCI6MjExMzgwODMwNX0.Wj1GuvFBv6Ortncs3QAWBVEc3JsoYmaaMEsWcNMbeBE' }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY || 'sb_publishable_qv42MnRz7jCB8dJDn2d4Xw_gXB7OIDK' }}
       # Opsional; bila kosong memakai settings.seo.siteUrl dari Supabase/seed.
       VITE_SEO_SITE_URL: ${{ vars.VITE_SEO_SITE_URL }}
     steps:

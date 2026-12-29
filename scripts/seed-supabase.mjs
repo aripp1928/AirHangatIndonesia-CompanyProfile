@@ -8,7 +8,7 @@
  *
  * Env wajib (mode nyata):
  *   SUPABASE_URL (atau VITE_SUPABASE_URL)
- *   SUPABASE_SERVICE_ROLE_KEY
+ *   SUPABASE_SERVICE_ROLE_KEY (secret key `sb_secret_...` atau service_role key legacy)
  *   SEED_SUPER_ADMIN_PASSWORD (min. 8 karakter; email default superadmin@airhangatindonesia.com)
  *
  * Opsional:
@@ -34,7 +34,7 @@ const DEMO_PASSWORDS = {
 
 const env = process.env;
 const supabaseUrl = String(env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').replace(/\/+$/, '');
-const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY || '';
+const serviceKey = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY || '';
 
 function normalizeEmail(value) {
   return String(value ?? '').trim().toLowerCase();
@@ -429,10 +429,10 @@ async function main() {
     throw new Error('SUPABASE_URL (atau VITE_SUPABASE_URL) belum diisi dengan URL proyek Supabase.');
   }
   if (!serviceKey) {
-    throw new Error('SUPABASE_SERVICE_ROLE_KEY wajib diisi (service role key, bukan anon key).');
+    throw new Error('SUPABASE_SERVICE_ROLE_KEY wajib diisi (secret key sb_secret_... atau service_role key, bukan anon/publishable key).');
   }
-  if (serviceKey.startsWith('eyJ') && serviceKey === env.VITE_SUPABASE_ANON_KEY) {
-    throw new Error('SUPABASE_SERVICE_ROLE_KEY berisi anon key. Gunakan service role key dari Project Settings > API.');
+  if (serviceKey === env.VITE_SUPABASE_ANON_KEY || serviceKey.startsWith('sb_publishable_')) {
+    throw new Error('SUPABASE_SERVICE_ROLE_KEY berisi kunci publik. Gunakan secret key (sb_secret_...) dari Project Settings > API Keys.');
   }
 
   const supabase = createClient(supabaseUrl, serviceKey, {

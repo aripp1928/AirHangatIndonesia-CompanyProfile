@@ -85,7 +85,7 @@ npm run deploy:cloudflare # build Cloudflare lalu wrangler deploy (butuh login/t
 ## Menyiapkan Produksi dengan Supabase
 
 ### 1. Buat proyek & jalankan migrasi
-1. Buat proyek di [supabase.com](https://supabase.com) (catat **Project URL**, **anon public key**, dan **service_role key** dari Project Settings → API).
+1. Buat proyek di [supabase.com](https://supabase.com) (catat **Project URL**, **publishable key** `sb_publishable_...`, dan **secret key** `sb_secret_...` dari Project Settings → API Keys).
 2. Jalankan migrasi berurutan di **SQL Editor** (atau `supabase db push`):
    - `supabase/migrations/0001_schema.sql` — tabel, indeks, trigger `updated_at`, sinkronisasi `auth.users → profiles`, trigger audit revisi.
    - `supabase/migrations/0002_rls.sql` — helper role & RLS seluruh tabel.
@@ -100,16 +100,16 @@ supabase functions deploy admin-users
 # Opsional: batasi CORS ke domain produksi
 supabase secrets set ALLOWED_ORIGIN=https://aripp1928.github.io
 ```
-`admin-users` memverifikasi JWT pemanggil, memeriksa peran di tabel `profiles`, lalu memakai service role yang tersedia otomatis di runtime Edge Function untuk membuat/mengubah/menghapus akun Auth.
+`admin-users` memverifikasi JWT pemanggil, memeriksa peran di tabel `profiles`, lalu memakai secret key yang tersedia otomatis di runtime Edge Function (`SUPABASE_SECRET_KEYS.default`, fallback `SUPABASE_SERVICE_ROLE_KEY`) untuk membuat/mengubah/menghapus akun Auth.
 
 ### 3. Isi `.env` lokal & seed data
 Isi variabel berikut di `.env` (jangan di-commit):
 
 ```bash
 VITE_SUPABASE_URL=https://<project-ref>.supabase.co
-VITE_SUPABASE_ANON_KEY=<anon-key>
+VITE_SUPABASE_ANON_KEY=sb_publishable_...
 SUPABASE_URL=https://<project-ref>.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_...
 SEED_SUPER_ADMIN_EMAIL=superadmin@airhangatindonesia.com
 SEED_SUPER_ADMIN_PASSWORD=<kata-sandi-kuat-min-8-karakter>
 # SEED_EXTRA_ACCOUNTS=true                  # opsional: ikut buat akun admin/editor/subscriber
@@ -125,7 +125,7 @@ Catatan seed:
 - ID memakai ID deterministik seed; `--force` melakukan upsert penuh, tanpa `--force` baris yang sudah ada dilewati.
 - `settings`/`pages` selalu digabung dengan data CMS yang sudah ada (kecuali `--force`).
 - Akun tambahan (`SEED_EXTRA_ACCOUNTS=true`) memakai kata sandi demo default bila env password tidak diisi — ganti setelah login pertama.
-- Service role **hanya** dipakai script seed dan Edge Function, tidak pernah masuk bundle frontend.
+- Secret key / service role **hanya** dipakai script seed dan Edge Function, tidak pernah masuk bundle frontend. Kunci legacy `anon`/`service_role` sudah dinonaktifkan setelah migrasi ke publishable/secret key.
 
 ### 4. Deploy ke Cloudflare Workers + Static Assets (utama, paket gratis)
 Arsitektur: **Cloudflare Workers** menyajikan aset statis `dist/` sekaligus endpoint edge same-origin; **Supabase** tetap menyimpan Auth, Postgres (RLS), Storage, dan Edge Function `admin-users`.
@@ -152,7 +152,7 @@ Workflow `.github/workflows/deploy.yml` berjalan setiap push ke `main` (atau man
 1. Set **Repository variables/secrets** (opsional, menimpa nilai fallback):
    - Secrets: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (atau variables dengan nama sama)
    - Variable opsional: `VITE_SEO_SITE_URL` (override URL kanonis saat build)
-   - Workflow menyertakan fallback URL + anon key proyek publik, sehingga build tetap terhubung ke Supabase tanpa konfigurasi tambahan.
+   - Workflow menyertakan fallback URL + publishable key proyek publik, sehingga build tetap terhubung ke Supabase tanpa konfigurasi tambahan.
 2. Set **Settings -> Pages -> Source: GitHub Actions**.
 3. Workflow menjalankan `npm ci` -> `npm run build` -> `node scripts/prepare-pages.mjs` -> unggah `dist/`.
 
@@ -172,13 +172,13 @@ Catatan: build GitHub Pages tetap memakai subpath `/AirHangatIndonesia-CompanyPr
 | Variabel | Dipakai di | Wajib | Keterangan |
 |----------|-----------|-------|------------|
 | `VITE_SUPABASE_URL` | Frontend, prepare-pages | Produksi | Project URL Supabase |
-| `VITE_SUPABASE_ANON_KEY` | Frontend, prepare-pages | Produksi | Anon public key (aman di browser, dilindungi RLS) |
+| `VITE_SUPABASE_ANON_KEY` | Frontend, prepare-pages | Produksi | Publishable key `sb_publishable_...` (aman di browser, dilindungi RLS) |
 | `VITE_BASE_PATH` | Vite build | Tidak | Default build `/AirHangatIndonesia-CompanyProfile/`; `npm run dev` tetap `/` |
 | `VITE_SEO_SITE_URL` | prepare-pages | Tidak | Override URL kanonis untuk sitemap/robots/HTML statis |
 | `VITE_ADMIN_USERS_ENDPOINT` | Frontend | Tidak | Bila diisi (mis. `/api/admin-users`), manajemen pengguna lewat endpoint edge same-origin; kosong = langsung Supabase Edge Function |
 | `CLOUDFLARE_BASE_PATH` | `build:cloudflare` | Tidak | Override base path Cloudflare (default `/`) |
 | `SUPABASE_URL` | Script seed, Worker var (`wrangler.jsonc`) | Seed / Worker | Alternatif `VITE_SUPABASE_URL`; di Worker dipakai untuk proxy `/api/admin-users` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Script seed | Seed | **Rahasia** — jangan beri prefix `VITE_` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Script seed | Seed | **Rahasia** — secret key `sb_secret_...` (atau alias `SUPABASE_SECRET_KEY`); jangan beri prefix `VITE_` |
 | `SEED_SUPER_ADMIN_EMAIL` / `SEED_SUPER_ADMIN_PASSWORD` | Script seed | Seed | Akun super admin awal (password min. 8 karakter) |
 | `SEED_EXTRA_ACCOUNTS` | Script seed | Tidak | `true` untuk membuat akun admin/editor/subscriber |
 | `SEED_ADMIN_*`, `SEED_EDITOR_*`, `SEED_SUBSCRIBER_*` | Script seed | Tidak | Email/password kustom untuk akun tambahan |
@@ -296,12 +296,12 @@ Alih rute: `/shop → /produk`, `/jasa-servis → /layanan`, `/blog → /jurnal`
 
 ## Keamanan & Operasional
 
-- **Anon key hanya untuk browser** dan seluruh akses data dibatasi RLS (`0002_rls.sql`); tidak ada data sensitif yang bisa diakses tanpa hak.
-- **Service role** hanya di script seed lokal, Edge Function `admin-users` (Supabase secret), dan tidak pernah di browser/Worker. Worker Cloudflare hanya mem-proxy JWT pengguna. Tidak ada env `VITE_*` rahasia; `.env.example` hanya berisi placeholder.
+- **Publishable key hanya untuk browser** dan seluruh akses data dibatasi RLS (`0002_rls.sql`); tidak ada data sensitif yang bisa diakses tanpa hak. Kunci legacy `anon`/`service_role` dan legacy JWT secret sudah dinonaktifkan/dicabut.
+- **Secret key** hanya di script seed lokal, Edge Function `admin-users` (Supabase secret), dan tidak pernah di browser/Worker. Worker Cloudflare hanya mem-proxy JWT pengguna. Tidak ada env `VITE_*` rahasia; `.env.example` hanya berisi placeholder/publishable key publik.
 - **Sesi** divalidasi ulang berkala dan saat tab kembali fokus; akun nonaktif/terhapus langsung keluar.
 - **Upload media** dibatasi 5 MB dan tipe gambar `webp/jpeg/png/gif/svg`; objek disimpan di folder UUID milik pengunggah.
 - **Error boundary & bootstrap gate** menampilkan status memuat/error yang ramah dan tombol coba lagi.
-- **Rahasia** (service role, password, access token) hanya di `.env` lokal / Supabase secrets, tidak pernah di-commit. `VITE_SUPABASE_ANON_KEY` bersifat publik (dibatasi RLS) dan memang ikut ke bundle browser.
+- **Rahasia** (secret key, password, access token) hanya di `.env` lokal / Supabase secrets, tidak pernah di-commit. `VITE_SUPABASE_ANON_KEY` berisi publishable key publik (dibatasi RLS) dan memang ikut ke bundle browser.
 - `index.html` dan `public/robots.txt` + `public/sitemap.xml` berisi default deploy; `scripts/prepare-pages.mjs` menimpanya saat build sesuai data Supabase/seed.
 
 ---

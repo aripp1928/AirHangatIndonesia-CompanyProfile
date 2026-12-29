@@ -6,7 +6,25 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
-const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+
+// Utamakan secret key baru (sb_secret_...) dari SUPABASE_SECRET_KEYS (nama `default`).
+// Fallback ke SUPABASE_SERVICE_ROLE_KEY hanya untuk kompatibilitas lingkungan lama.
+function resolveServiceKey() {
+  const raw = Deno.env.get('SUPABASE_SECRET_KEYS') ?? '';
+  if (raw) {
+    try {
+      const keys = JSON.parse(raw) as Record<string, string>;
+      if (keys.default) return keys.default;
+      const first = Object.values(keys).find(Boolean);
+      if (first) return first;
+    } catch {
+      // abaikan JSON tidak valid dan coba fallback legacy
+    }
+  }
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+}
+
+const SERVICE_ROLE_KEY = resolveServiceKey();
 const ALLOWED_ORIGIN = Deno.env.get('ALLOWED_ORIGIN') ?? '*';
 
 const ROLES = ['super_admin', 'admin', 'editor', 'subscriber'];

@@ -36,13 +36,15 @@ const supabaseAnonKey = String(process.env.VITE_SUPABASE_ANON_KEY || '');
 async function fetchRest(path) {
   if (!supabaseUrl || !supabaseAnonKey) return null;
   try {
-    const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
-      headers: {
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${supabaseAnonKey}`,
-        Accept: 'application/json',
-      },
-    });
+    const headers = {
+      apikey: supabaseAnonKey,
+      Accept: 'application/json',
+    };
+    // Publishable/secret key baru bukan JWT: cukup dikirim lewat header apikey.
+    if (supabaseAnonKey.startsWith('eyJ')) {
+      headers.Authorization = `Bearer ${supabaseAnonKey}`;
+    }
+    const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, { headers });
     if (!response.ok) {
       console.warn(`[prepare-pages] Gagal mengambil ${path}: HTTP ${response.status}; memakai data seed.`);
       return null;
